@@ -81,5 +81,5 @@ teléfono.
 
 ## Estado
 
-Versión **1.0.0**. Producto independiente del catálogo SistemaMaestro; no forma
+Versión **1.1.0**. Incluye recordatorio de respaldo y persistencia de almacenamiento. Producto independiente del catálogo SistemaMaestro; no forma
 parte del núcleo de POSale ni de Centro Fit.

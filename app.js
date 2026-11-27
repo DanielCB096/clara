@@ -43,6 +43,7 @@ import {
   eliminarCategoria,
   // Importar/exportar
   validarRespaldo,
+  necesitaRespaldo,
   fusionarDatos,
   // Navegación
   mesAnterior,
@@ -57,6 +58,8 @@ import {
 
 const STORAGE_KEY = 'clara:datos';
 const STORAGE_CORRUPT_KEY = 'clara:datos:corrupto';
+const RESPALDO_KEY = 'clara:ultimo-respaldo';
+const RESPALDO_OMITIDO_KEY = 'clara:respaldo-omitido-hasta';
 
 let datos = null;
 let storageError = false;
@@ -152,6 +155,31 @@ function init() {
   // Renderizar todo
   renderizar();
   conectarEventos();
+  solicitarPersistencia();
+  mostrarRecordatorioRespaldo();
+}
+
+function solicitarPersistencia() {
+  if (navigator.storage && typeof navigator.storage.persist === 'function') {
+    navigator.storage.persist().catch(() => { /* el navegador puede negarlo */ });
+  }
+}
+
+function mostrarRecordatorioRespaldo() {
+  const el = document.getElementById('backup-reminder');
+  if (!el || !datos) return;
+
+  let omitido = null;
+  try { omitido = localStorage.getItem(RESPALDO_OMITIDO_KEY); } catch (_) { /* ignorar */ }
+  if (omitido && new Date(omitido).getTime() > Date.now()) return;
+
+  const movimientos = (datos.ingresos?.length || 0) + (datos.egresos?.length || 0) +
+    (datos.pendientes?.length || 0);
+  if (movimientos === 0) return;
+
+  let ultimo = null;
+  try { ultimo = localStorage.getItem(RESPALDO_KEY); } catch (_) { /* ignorar */ }
+  if (necesitaRespaldo(ultimo)) el.classList.remove('hidden');
 }
 
 // ============================================================================
@@ -723,6 +751,14 @@ function conectarEventos() {
     e.target.value = '';
   });
 
+  // Recordatorio de respaldo
+  $('#backup-now')?.addEventListener('click', exportarDatos);
+  $('#backup-later')?.addEventListener('click', () => {
+    const hasta = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+    try { localStorage.setItem(RESPALDO_OMITIDO_KEY, hasta); } catch (_) { /* ignorar */ }
+    $('#backup-reminder')?.classList.add('hidden');
+  });
+
   // Toast cerrar
   $('.toast-close').addEventListener('click', () => {
     $('#recurrentes-toast').classList.add('hidden');
@@ -1255,6 +1291,8 @@ function exportarDatos() {
   a.click();
   URL.revokeObjectURL(url);
 
+  try { localStorage.setItem(RESPALDO_KEY, new Date().toISOString()); } catch (_) { /* ignorar */ }
+  document.getElementById('backup-reminder')?.classList.add('hidden');
   showToast('Datos exportados');
 }
 

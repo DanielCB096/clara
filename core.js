@@ -963,3 +963,13 @@ export function nombreMes(yearMonth) {
   const d = new Date(year, month - 1, 1);
   return d.toLocaleDateString('es', { month: 'long', year: 'numeric' });
 }
+
+/**
+ * Indica si conviene recordar un respaldo. Sin fecha, siempre.
+ */
+export function necesitaRespaldo(ultimoISO, ahora = new Date(), dias = 14) {
+  if (!ultimoISO) return true;
+  const ultimo = new Date(ultimoISO);
+  if (Number.isNaN(ultimo.getTime())) return true;
+  return (ahora.getTime() - ultimo.getTime()) >= dias * 24 * 60 * 60 * 1000;
+}

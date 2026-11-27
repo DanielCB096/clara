@@ -31,6 +31,7 @@ import {
   resumenPresupuestos,
   calcularOcurrencias,
   generarRecurrentesPendientes,
+  necesitaRespaldo,
   proximasOcurrencias,
   nombreCategoriaDuplicado,
   eliminarCategoria,
@@ -753,4 +754,10 @@ test('gastosPorCategoria: suma por categoría', () => {
   const gastos = gastosPorCategoria(egresos, '2026-11', categorias);
   assert.equal(gastos['cat-egr-alimentacion'], 80000);
   assert.equal(gastos['cat-egr-transporte'], 20000);
+});
+
+test('necesitaRespaldo: sin fecha o con 14 días', () => {
+  assert.equal(necesitaRespaldo(null, new Date('2026-11-27T12:00:00Z')), true);
+  assert.equal(necesitaRespaldo('2026-11-20T12:00:00Z', new Date('2026-11-27T12:00:00Z')), false);
+  assert.equal(necesitaRespaldo('2026-11-01T12:00:00Z', new Date('2026-11-27T12:00:00Z')), true);
 });
