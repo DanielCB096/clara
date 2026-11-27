@@ -21,6 +21,7 @@ export const STORAGE_FUTURE_KEY = 'clara:datos:futuro';
 export const SNAPSHOT_KEY = 'clara:snapshot';
 export const SNAPSHOT_INFO_KEY = 'clara:snapshot:info';
 export const RESPALDO_KEY = 'clara:ultimo-respaldo';
+export const RESPALDO_VERIFICADO_KEY = 'clara:ultimo-respaldo-verificado';
 export const RESPALDO_OMITIDO_KEY = 'clara:respaldo-omitido-hasta';
 
 function leer(storage, clave) {

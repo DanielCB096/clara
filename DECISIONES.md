@@ -312,3 +312,15 @@ La app se considera terminada cuando:
 - La pantalla de recuperación ofrece restaurar la copia interna, importar un respaldo o empezar de cero (con confirmación).
 - La captura rápida usa un botón flotante, monto primero, cuatro categorías ordenadas por uso y “repetir” el último movimiento. La fecha es hoy.
 - El demo de bienvenida del roadmap sigue pendiente; se hará efímero, nunca persistido.
+
+---
+
+## 22. Respaldo verificable y modo ejemplo (1.3.0)
+
+- El respaldo se exporta con un sobre: `formato`, `exportadoEn`, `registros`, `checksum` y `datos`. Los archivos antiguos sin sobre se siguen importando.
+- La huella usa SHA-256 con `crypto.subtle` y cae a FNV-1a cuando el navegador no expone criptografía (contextos sin HTTPS).
+- Al exportar se puede compartir con Web Share (WhatsApp, correo, Archivos) o descargar el archivo.
+- “Probar un respaldo” valida estructura, huella y conteos sin escribir nada; solo entonces marca la copia como verificada.
+- La interfaz dice “huella”, no “checksum”: detecta daños, no autentica al autor.
+- El modo ejemplo se genera en memoria, nunca se persiste ni se exporta; “Empezar con mis datos” crea un documento vacío y descarta el ejemplo.
+- Pendiente: registrar el service worker con un aviso de actualización antes de prometer offline en producción.

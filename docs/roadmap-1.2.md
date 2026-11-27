@@ -80,7 +80,7 @@ Si falla uno de los cuatro, el ciclo siguiente se dedica a eso y no a funciones 
 
 - [x] 1. Red de seguridad (1.2.0)
 - [x] 2. Captura en 3 toques (1.2.0)
-- [ ] 3. Respaldo verificable y Web Share
-- [ ] 4. Bienvenida con demo efímero y lenguaje cotidiano
+- [x] 3. Respaldo verificable y Web Share (1.3.0)
+- [x] 4. Bienvenida con demo efímero (1.3.0; el lenguaje cotidiano se integra al cierre semanal)
 - [ ] 5. Cierre semanal
 - [ ] 6. Benchmark y uso de almacenamiento

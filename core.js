@@ -786,27 +786,47 @@ export function eliminarCategoria(datos, categoriaId, tipo) {
 // ---------------------------------------------------------------------------
 
 /**
- * Serializa datos para exportar como JSON.
+ * Serializa datos para exportar como JSON (formato antiguo, sin sobre).
  */
 export function serializarRespaldo(datos) {
   return JSON.stringify(datos, null, 2);
 }
 
 /**
- * Valida un archivo de respaldo importado.
- * Retorna { valido: true, datos } o { valido: false, error }.
+ * Detecta si el archivo es un sobre verificable o un respaldo antiguo.
+ * Devuelve { valido, datos, sobre, legado }.
  */
-export function validarRespaldo(content) {
-  let datos;
+export function desempaquetarRespaldo(content) {
+  let parsed;
   try {
-    datos = JSON.parse(content);
+    parsed = JSON.parse(content);
   } catch {
     return { valido: false, error: 'El archivo no contiene JSON válido.' };
   }
 
-  if (!datos || typeof datos !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { valido: false, error: 'El archivo no tiene la estructura esperada.' };
   }
+
+  if (parsed.formato === 'clara-respaldo') {
+    if (!parsed.datos || typeof parsed.datos !== 'object') {
+      return { valido: false, error: 'El respaldo no incluye los datos.' };
+    }
+    return { valido: true, datos: parsed.datos, sobre: parsed, legado: false };
+  }
+
+  return { valido: true, datos: parsed, sobre: null, legado: true };
+}
+
+/**
+ * Valida un archivo de respaldo importado.
+ * Retorna { valido: true, datos, sobre, legado } o { valido: false, error }.
+ */
+export function validarRespaldo(content) {
+  const des = desempaquetarRespaldo(content);
+  if (!des.valido) return des;
+
+  const datos = des.datos;
 
   if (typeof datos.version !== 'number') {
     return { valido: false, error: 'El archivo no tiene una versión válida.' };
@@ -845,7 +865,89 @@ export function validarRespaldo(content) {
     }
   }
 
-  return { valido: true, datos };
+  return { valido: true, datos, sobre: des.sobre, legado: des.legado };
+}
+
+/**
+ * Calcula la huella de un texto. Usa SHA-256 si el navegador lo permite y
+ * cae a FNV-1a cuando no hay crypto.subtle (contextos sin HTTPS).
+ */
+export async function calcularChecksum(texto, algoritmoPreferido = null) {
+  const puedeSha = Boolean(globalThis.crypto?.subtle);
+
+  if (algoritmoPreferido === 'FNV-1a' || (!puedeSha && algoritmoPreferido !== 'SHA-256')) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < texto.length; i++) {
+      hash ^= texto.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return { algoritmo: 'FNV-1a', valor: hash.toString(16).padStart(8, '0') };
+  }
+
+  if (algoritmoPreferido === 'SHA-256' && !puedeSha) return null;
+
+  const bytes = new TextEncoder().encode(texto);
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  const valor = Array.from(new Uint8Array(hash))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return { algoritmo: 'SHA-256', valor };
+}
+
+/**
+ * Empaqueta los datos con huella, fecha y conteos. Devuelve { sobre, json }.
+ */
+export async function empaquetarRespaldo(datos, opciones = {}) {
+  const exportadoEn = opciones.exportadoEn || new Date().toISOString();
+  const registros = contarRegistros(datos);
+  const checksum = await calcularChecksum(JSON.stringify(datos));
+  const sobre = {
+    formato: 'clara-respaldo',
+    formatoVersion: 1,
+    exportadoEn,
+    registros,
+    checksum,
+    datos,
+  };
+  return { sobre, json: JSON.stringify(sobre, null, 2), checksum, registros };
+}
+
+/**
+ * Valida el archivo y comprueba su huella y conteos.
+ * Un respaldo antiguo se acepta como no verificado.
+ */
+export async function verificarIntegridadRespaldo(content) {
+  const base = validarRespaldo(content);
+  if (!base.valido) return base;
+
+  if (!base.sobre) {
+    return { valido: true, verificado: false, motivo: 'sin-firma', datos: base.datos };
+  }
+
+  const sobre = base.sobre;
+  const declarado = sobre.checksum;
+  if (!declarado || typeof declarado.valor !== 'string') {
+    return { valido: true, verificado: false, motivo: 'sin-firma', datos: base.datos, sobre };
+  }
+
+  const calculado = await calcularChecksum(JSON.stringify(base.datos), declarado.algoritmo);
+  if (!calculado) {
+    return { valido: true, verificado: false, motivo: 'sin-crypto', datos: base.datos, sobre };
+  }
+
+  if (calculado.algoritmo !== declarado.algoritmo || calculado.valor !== declarado.valor) {
+    return { valido: false, error: 'La copia está incompleta o fue alterada.' };
+  }
+
+  const conteo = contarRegistros(base.datos);
+  const esperado = sobre.registros || {};
+  for (const clave of ['ingresos', 'egresos', 'pendientes', 'reglas']) {
+    if ((esperado[clave] || 0) !== conteo[clave]) {
+      return { valido: false, error: 'Los conteos del respaldo no coinciden.' };
+    }
+  }
+
+  return { valido: true, verificado: true, datos: base.datos, sobre };
 }
 
 /**
@@ -1083,4 +1185,59 @@ export function movimientoReciente(movimientos) {
     if (porFecha !== 0) return porFecha;
     return (b.actualizadoEn || '').localeCompare(a.actualizadoEn || '');
   })[0] || null;
+}
+
+/**
+ * Días completos transcurridos desde una fecha ISO. null si no hay fecha.
+ */
+export function diasDesde(iso, ahora = new Date()) {
+  if (!iso) return null;
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return null;
+  return Math.max(0, Math.floor((ahora.getTime() - fecha.getTime()) / 86400000));
+}
+
+/**
+ * Datos de ejemplo, generados en memoria. Nunca se guardan ni se exportan.
+ */
+export function crearDatosDemo(moneda = 'MXN', hoy = hoyLocal(), ahora = new Date()) {
+  const datos = crearDatosVacios(moneda);
+  const opciones = { ahora, hoy };
+
+  datos.ingresos.push(crearIngreso({
+    monto: 850000,
+    fecha: sumarDias(hoy, -3),
+    categoriaId: 'cat-ing-trabajo',
+    nota: 'Pago semanal',
+  }, { ...opciones, id: 'demo-ingreso-1' }));
+
+  datos.egresos.push(
+    crearEgreso({
+      monto: 45000,
+      fecha: sumarDias(hoy, -1),
+      categoriaId: 'cat-egr-alimentacion',
+      nota: 'Súper',
+    }, { ...opciones, id: 'demo-egreso-1' }),
+    crearEgreso({
+      monto: 30000,
+      fecha: sumarDias(hoy, -2),
+      categoriaId: 'cat-egr-transporte',
+      nota: 'Gasolina',
+    }, { ...opciones, id: 'demo-egreso-2' }),
+    crearEgreso({
+      monto: 120000,
+      fecha: sumarDias(hoy, -5),
+      categoriaId: 'cat-egr-servicios',
+      nota: 'Luz',
+    }, { ...opciones, id: 'demo-egreso-3' })
+  );
+
+  datos.presupuestos['cat-egr-alimentacion'] = 40000;
+  datos.pendientes.push(crearPendiente({
+    titulo: 'Pagar la renta',
+    fechaLimite: sumarDias(hoy, 3),
+    nota: 'Este es un pendiente de ejemplo',
+  }, { ...opciones, id: 'demo-pendiente-1' }));
+
+  return datos;
 }

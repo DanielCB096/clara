@@ -42,11 +42,15 @@ import {
   // Categorías
   eliminarCategoria,
   // Importar/exportar
-  validarRespaldo,
   necesitaRespaldo,
   fusionarDatos,
   categoriasFrecuentes,
   movimientoReciente,
+  empaquetarRespaldo,
+  verificarIntegridadRespaldo,
+  diasDesde,
+  crearDatosDemo,
+  contarRegistros,
   // Navegación
   mesAnterior,
   mesSiguiente,
@@ -56,6 +60,7 @@ import {
 
 import {
   RESPALDO_KEY,
+  RESPALDO_VERIFICADO_KEY,
   RESPALDO_OMITIDO_KEY,
   cargarDe,
   guardarEn,
@@ -73,6 +78,7 @@ let datos = null;
 let storageError = false;
 let modoRecuperacion = null;
 let migracionPendiente = false;
+let modoDemo = false;
 
 function cargar() {
   const resultado = cargarDe(localStorage);
@@ -91,6 +97,10 @@ function cargar() {
 
 function guardar(nuevosDatos) {
   datos = nuevosDatos;
+
+  // El ejemplo es un arenero: se puede explorar, pero nunca se persiste.
+  if (modoDemo) return true;
+
   if (storageError) return false;
 
   const resultado = guardarEn(localStorage, nuevosDatos);
@@ -167,6 +177,7 @@ function arrancarApp() {
   $('#onboarding').classList.add('hidden');
   $('#recovery-screen').classList.add('hidden');
   $('#app').classList.remove('hidden');
+  $('#demo-banner').classList.toggle('hidden', !modoDemo);
 
   // Persistir la migración ya validada; la copia previa ya quedó guardada.
   if (migracionPendiente) {
@@ -174,19 +185,28 @@ function arrancarApp() {
     migracionPendiente = false;
   }
 
-  // Auto-registro de recurrentes
-  const hoy = hoyLocal();
-  const resultado = generarRecurrentesPendientes(datos, hoy);
-  if (resultado.generados > 0) {
-    datos = resultado.datos;
-    guardar(datos);
-    mostrarRecurrentesToast(resultado.generados);
+  // Auto-registro de recurrentes (solo con datos reales)
+  if (!modoDemo) {
+    const hoy = hoyLocal();
+    const resultado = generarRecurrentesPendientes(datos, hoy);
+    if (resultado.generados > 0) {
+      datos = resultado.datos;
+      guardar(datos);
+      mostrarRecurrentesToast(resultado.generados);
+    }
   }
 
   renderizar();
   conectarEventos();
-  solicitarPersistencia();
-  mostrarRecordatorioRespaldo();
+
+  if (!modoDemo) {
+    solicitarPersistencia();
+    mostrarRecordatorioRespaldo();
+  } else {
+    $('#backup-reminder').classList.add('hidden');
+  }
+
+  actualizarEstadoRespaldo();
 }
 
 function solicitarPersistencia() {
@@ -198,6 +218,11 @@ function solicitarPersistencia() {
 function mostrarRecordatorioRespaldo() {
   const el = document.getElementById('backup-reminder');
   if (!el || !datos) return;
+
+  if (modoDemo) {
+    el.classList.add('hidden');
+    return;
+  }
 
   const movimientos = (datos.ingresos?.length || 0) + (datos.egresos?.length || 0) +
     (datos.pendientes?.length || 0);
@@ -295,8 +320,8 @@ function conectarRecuperacion() {
 
 function importarEnRecuperacion(file) {
   const reader = new FileReader();
-  reader.onload = (e) => {
-    const resultado = validarRespaldo(e.target.result);
+  reader.onload = async (e) => {
+    const resultado = await verificarIntegridadRespaldo(e.target.result);
     if (!resultado.valido) {
       showToast(`Error: ${resultado.error}`);
       return;
@@ -331,10 +356,19 @@ function mostrarOnboarding() {
   $('#onboarding-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const moneda = monedaSelect.value;
+    modoDemo = false;
     datos = crearDatosVacios(moneda);
     guardar(datos);
     onboarding.classList.add('hidden');
     arrancarApp();
+  });
+
+  $('#demo-btn').addEventListener('click', () => {
+    modoDemo = true;
+    datos = crearDatosDemo(monedaSelect.value, hoyLocal());
+    onboarding.classList.add('hidden');
+    arrancarApp();
+    showToast('Estás viendo un ejemplo: nada se guarda');
   });
 }
 
@@ -876,6 +910,7 @@ function conectarEventos() {
     e.stopPropagation();
     const menu = $('#settings-menu');
     menu.classList.toggle('hidden');
+    if (!menu.classList.contains('hidden')) actualizarEstadoRespaldo();
   });
 
   // Acciones del menú de configuración
@@ -888,9 +923,27 @@ function conectarEventos() {
       else if (action === 'tema') cambiarTema();
       else if (action === 'exportar') exportarDatos();
       else if (action === 'importar') $('#import-file').click();
+      else if (action === 'probar-respaldo') $('#verify-file').click();
       else if (action === 'categorias') showToast('Categorías: próximamente');
     });
   });
+
+  // Diálogo de exportación
+  $('#export-share').addEventListener('click', compartirRespaldo);
+  $('#export-download').addEventListener('click', descargarRespaldoPendiente);
+  $('#export-cancel').addEventListener('click', cerrarDialogoExportar);
+
+  // Probar un respaldo
+  $('#verify-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) verificarArchivo(file);
+    e.target.value = '';
+  });
+  $('#verify-close').addEventListener('click', cerrarDialogoVerificacion);
+
+  // Salir del modo ejemplo
+  $('#demo-start').addEventListener('click', empezarDatosReales);
+
 
   // Importar archivo: el manejador se conecta una sola vez en init()
   // para que funcione también durante la recuperación.
@@ -918,6 +971,8 @@ function conectarEventos() {
       cerrarSettingsMenu();
       cerrarDialogConfirmacion();
       cerrarDialogPresupuesto();
+      cerrarDialogoExportar();
+      cerrarDialogoVerificacion();
       cerrarQuick();
     }
   });
@@ -1032,8 +1087,13 @@ function conectarImportacion() {
   $('#import-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if (modoRecuperacion) importarEnRecuperacion(file);
-    else importarArchivo(file);
+    if (modoDemo) {
+      showToast('Sal del ejemplo para importar datos.');
+    } else if (modoRecuperacion) {
+      importarEnRecuperacion(file);
+    } else {
+      importarArchivo(file);
+    }
     e.target.value = '';
   });
 }
@@ -1537,32 +1597,195 @@ function aplicarTema(tema) {
 // Exportar / Importar
 // ============================================================================
 
-function exportarDatos() {
+let exportPendiente = null;
+
+async function exportarDatos() {
   if (!datos) return;
+  if (modoDemo) {
+    showToast('El ejemplo no se guarda ni se exporta.');
+    return;
+  }
 
-  const hoy = hoyLocal();
-  const filename = `clara-respaldo-${hoy}.json`;
-  const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' });
+  const paquete = await empaquetarRespaldo(datos);
+  const nombre = `clara-respaldo-${hoyLocal()}.json`;
+  const archivo = new File([paquete.json], nombre, { type: 'application/json' });
+  exportPendiente = { archivo, nombre, json: paquete.json };
+
+  const puedeCompartir = Boolean(navigator.canShare && navigator.canShare({ files: [archivo] }));
+  if (puedeCompartir) {
+    mostrarDialogoExportar(paquete);
+  } else {
+    descargarArchivo(paquete.json, nombre);
+    marcarRespaldo();
+    showToast('Respaldo descargado');
+  }
+}
+
+function mostrarDialogoExportar(paquete) {
+  const r = paquete.registros;
+  $('#export-summary').textContent =
+    `${pluralizar(r.ingresos, 'ingreso', 'ingresos')}, ` +
+    `${pluralizar(r.egresos, 'egreso', 'egresos')} y ` +
+    `${pluralizar(r.pendientes, 'pendiente', 'pendientes')}. ` +
+    'La copia lleva una huella para detectar si se daña.';
+  $('#export-share').classList.remove('hidden');
+  $('#export-dialog').classList.remove('hidden');
+  $('#export-share').focus();
+}
+
+async function compartirRespaldo() {
+  if (!exportPendiente) return;
+
+  try {
+    await navigator.share({
+      files: [exportPendiente.archivo],
+      title: 'Respaldo de Clara',
+      text: 'Copia de mis finanzas personales',
+    });
+    marcarRespaldo();
+    cerrarDialogoExportar();
+    showToast('Respaldo compartido');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    showToast('No se pudo compartir. Descarga el archivo.');
+  }
+}
+
+function descargarRespaldoPendiente() {
+  if (!exportPendiente) return;
+  descargarArchivo(exportPendiente.json, exportPendiente.nombre);
+  marcarRespaldo();
+  cerrarDialogoExportar();
+  showToast('Respaldo descargado');
+}
+
+function descargarArchivo(texto, nombre) {
+  const blob = new Blob([texto], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  a.download = nombre;
   a.click();
   URL.revokeObjectURL(url);
+}
 
+function marcarRespaldo() {
   try { localStorage.setItem(RESPALDO_KEY, new Date().toISOString()); } catch (_) { /* ignorar */ }
-  document.getElementById('backup-reminder')?.classList.add('hidden');
-  showToast('Datos exportados');
+  $('#backup-reminder')?.classList.add('hidden');
+  actualizarEstadoRespaldo();
+}
+
+function cerrarDialogoExportar() {
+  $('#export-dialog').classList.add('hidden');
+  exportPendiente = null;
+}
+
+function actualizarEstadoRespaldo() {
+  const el = $('#backup-status');
+  if (!el) return;
+
+  if (modoDemo) {
+    el.textContent = 'Modo ejemplo: no hay copia que guardar.';
+    return;
+  }
+
+  let ultimo = null;
+  let verificado = null;
+  try {
+    ultimo = localStorage.getItem(RESPALDO_KEY);
+    verificado = localStorage.getItem(RESPALDO_VERIFICADO_KEY);
+  } catch (_) { /* ignorar */ }
+
+  const partes = [];
+  if (ultimo) {
+    const dias = diasDesde(ultimo);
+    partes.push(dias === 0 ? 'Última copia: hoy' : `Última copia: hace ${dias} día${dias === 1 ? '' : 's'}`);
+  } else {
+    partes.push('Sin copia todavía');
+  }
+  if (verificado) {
+    const dias = diasDesde(verificado);
+    partes.push(dias === 0 ? 'verificada hoy' : `verificada hace ${dias} día${dias === 1 ? '' : 's'}`);
+  }
+  if (datos) {
+    const total = contarRegistros(datos).total;
+    if (total > 0) partes.push(pluralizar(total, 'registro', 'registros'));
+  }
+  el.textContent = partes.join(' · ');
+}
+
+function pluralizar(cantidad, singular, plural) {
+  return `${cantidad} ${cantidad === 1 ? singular : plural}`;
+}
+
+async function verificarArchivo(file) {
+  try {
+    const texto = await file.text();
+    const resultado = await verificarIntegridadRespaldo(texto);
+
+    if (!resultado.valido) {
+      mostrarVerificacion('Respaldo no válido', resultado.error || 'El archivo no se pudo leer.');
+      return;
+    }
+
+    const registros = contarRegistros(resultado.datos);
+    const fechas = [...(resultado.datos.ingresos || []), ...(resultado.datos.egresos || [])]
+      .map((m) => m.fecha)
+      .filter(Boolean)
+      .sort();
+    const ultima = fechas.length ? fechas[fechas.length - 1] : null;
+
+    let detalle = `${pluralizar(registros.ingresos, 'ingreso', 'ingresos')}, ` +
+      `${pluralizar(registros.egresos, 'egreso', 'egresos')} y ` +
+      `${pluralizar(registros.pendientes, 'pendiente', 'pendientes')}.`;
+    if (ultima) detalle += ` Movimiento más reciente: ${formatearFecha(ultima)}.`;
+
+    if (resultado.verificado) {
+      detalle += ' La huella coincide: la copia está completa.';
+      try { localStorage.setItem(RESPALDO_VERIFICADO_KEY, new Date().toISOString()); } catch (_) { /* ignorar */ }
+      actualizarEstadoRespaldo();
+      mostrarVerificacion('Respaldo válido', detalle);
+    } else {
+      const aviso = resultado.motivo === 'sin-crypto'
+        ? 'Este navegador no puede comprobar la huella, pero el archivo se puede importar.'
+        : 'Es una copia antigua sin huella; se puede importar.';
+      mostrarVerificacion('Respaldo legible', `${detalle} ${aviso}`);
+    }
+  } catch {
+    mostrarVerificacion('Respaldo no válido', 'No se pudo leer el archivo.');
+  }
+}
+
+function mostrarVerificacion(titulo, mensaje) {
+  $('#verify-title').textContent = titulo;
+  $('#verify-message').textContent = mensaje;
+  $('#verify-dialog').classList.remove('hidden');
+  $('#verify-close').focus();
+}
+
+function cerrarDialogoVerificacion() {
+  $('#verify-dialog').classList.add('hidden');
+}
+
+function empezarDatosReales() {
+  const moneda = datos?.configuracion?.moneda || 'MXN';
+  modoDemo = false;
+  $('#demo-banner').classList.add('hidden');
+  datos = crearDatosVacios(moneda);
+  guardar(datos);
+  mostrarRecordatorioRespaldo();
+  actualizarEstadoRespaldo();
+  cambiarVista('dashboard');
+  showToast('Listo. Ahora registra tus movimientos.');
 }
 
 function importarArchivo(file) {
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     const texto = e.target.result;
 
     try {
-      const resultado = validarRespaldo(texto);
+      const resultado = await verificarIntegridadRespaldo(texto);
 
       if (!resultado.valido) {
         showToast(`Error: ${resultado.error}`);
@@ -1587,8 +1810,10 @@ function importarArchivo(file) {
         $('#confirm-message').textContent = mensaje;
         $('#confirm-dialog').classList.remove('hidden');
 
-        // Descargar respaldo primero
-        exportarDatos();
+        // Respaldar antes de tocar nada
+        const paquete = await empaquetarRespaldo(datos);
+        descargarArchivo(paquete.json, `clara-respaldo-${hoyLocal()}.json`);
+        marcarRespaldo();
         crearSnapshot(localStorage, datos);
 
         window._confirmCallback = () => {

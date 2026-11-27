@@ -12,7 +12,9 @@ el teléfono o la computadora donde se usa.
 - **Reglas recurrentes** de ingresos (semanal, quincenal o mensual).
 - **Resumen mensual**: balance, gastos por categoría y próximos pendientes.
 - **Captura rápida**: botón flotante, monto primero, categorías frecuentes y repetir el último movimiento.
-- **Exportar/importar** una copia JSON para cambiar de dispositivo.
+- **Exportar/importar** una copia JSON con huella de integridad para cambiar de dispositivo.
+- **Probar un respaldo** antes de necesitarlo y compartirlo a WhatsApp o correo desde el teléfono.
+- **Modo ejemplo** para explorar la app sin guardar nada.
 - Modo claro/oscuro, interfaz en español y funcionamiento sin red.
 
 ## Frontera con el negocio
@@ -30,6 +32,7 @@ Clara es para el bolsillo del dueño, **no** para la operación del negocio:
 - Si el documento se daña, Clara no lo sobrescribe: ofrece restaurar la copia interna o importar un respaldo.
 - Si el documento viene de una versión más nueva, no se abre para no degradarlo.
 - Sin cuentas, analítica, CDNs ni peticiones de datos.
+- La copia exportada lleva una huella que detecta archivos incompletos o alterados; los respaldos antiguos se aceptan como no verificados.
 - Si se borra el almacenamiento del navegador o se cambia de teléfono sin exportar, los datos se pierden.
 - **Exporta una copia con frecuencia**; el archivo JSON es la réplica fuera del dispositivo.
 
@@ -74,7 +77,7 @@ teléfono.
 - `sw.js`: caché offline.
 - `offline.html`: respaldo si aún no hay caché.
 - `manifest.webmanifest`: instalación y metadatos PWA.
-- `tests/`: 79 pruebas de la lógica, el almacenamiento y la recuperación.
+- `tests/`: 86 pruebas de la lógica, el almacenamiento, la recuperación y los respaldos.
 
 ## Roadmap
 
@@ -87,8 +90,9 @@ Las mejoras de la versión 1.2 y su criterio de éxito están en
 - Sin cuentas bancarias ni conciliación automática.
 - Sin CFDI ni funciones fiscales.
 - Sin backend: no hay usuarios, roles ni recuperación remota.
+- El service worker aún no se registra desde la app; la instalación offline real se validará al publicar en HTTPS.
 
 ## Estado
 
-Versión **1.2.0**. Incluye captura rápida y red de seguridad de datos. Producto independiente del catálogo SistemaMaestro; no forma
+Versión **1.3.0**. Incluye captura rápida, red de seguridad de datos, respaldos verificables y modo ejemplo. Producto independiente del catálogo SistemaMaestro; no forma
 parte del núcleo de POSale ni de Centro Fit.

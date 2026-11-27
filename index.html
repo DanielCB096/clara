@@ -29,7 +29,9 @@
           <option value="PEN">Sol peruano (PEN)</option>
         </select>
         <button type="submit" class="btn btn-primary">Comenzar</button>
+        <button type="button" id="demo-btn" class="btn btn-secondary onboarding-demo">Ver un ejemplo</button>
       </form>
+      <p class="onboarding-note">Finanzas personales, separadas de tu negocio. El ejemplo no se guarda.</p>
     </div>
   </div>
 
@@ -98,9 +100,14 @@
     <div id="backup-reminder" class="backup-reminder hidden" role="status" aria-live="polite">
       <p>Tus datos viven solo en este teléfono. Descarga un respaldo para no perderlos si cambias de equipo.</p>
       <div class="backup-reminder-actions">
-        <button type="button" id="backup-now" class="btn btn-primary">Descargar respaldo</button>
+        <button type="button" id="backup-now" class="btn btn-primary">Guardar respaldo</button>
         <button type="button" id="backup-later" class="btn btn-secondary">Ahora no</button>
       </div>
+    </div>
+
+    <div id="demo-banner" class="demo-banner hidden" role="status" aria-live="polite">
+      <p>Estás viendo un ejemplo. Nada de lo que hagas aquí se guarda.</p>
+      <button type="button" id="demo-start" class="btn btn-primary">Empezar con mis datos</button>
     </div>
 
     <!-- ================================================================= -->
@@ -431,6 +438,8 @@
       <button class="settings-menu-item" data-action="tema" role="menuitem">Tema</button>
       <button class="settings-menu-item" data-action="exportar" role="menuitem">Exportar datos</button>
       <button class="settings-menu-item" data-action="importar" role="menuitem">Importar datos</button>
+      <button class="settings-menu-item" data-action="probar-respaldo" role="menuitem">Probar un respaldo</button>
+      <p id="backup-status" class="settings-status"></p>
     </div>
 
     <!-- ================================================================= -->
@@ -472,6 +481,36 @@
 
     <!-- Input oculto para importar -->
     <input type="file" id="import-file" accept=".json" class="hidden">
+    <input type="file" id="verify-file" accept=".json" class="hidden">
+
+    <!-- ================================================================= -->
+    <!-- Diálogo: guardar respaldo                                         -->
+    <!-- ================================================================= -->
+    <div id="export-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <div class="dialog-card">
+        <h3 id="export-title">Guardar respaldo</h3>
+        <p id="export-message">Elige cómo quieres guardar la copia.</p>
+        <p id="export-summary" class="dialog-detail"></p>
+        <div class="dialog-actions dialog-actions-column">
+          <button type="button" id="export-share" class="btn btn-primary">Compartir</button>
+          <button type="button" id="export-download" class="btn btn-secondary">Descargar archivo</button>
+          <button type="button" id="export-cancel" class="btn btn-link">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Diálogo: resultado de probar un respaldo                          -->
+    <!-- ================================================================= -->
+    <div id="verify-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="verify-title">
+      <div class="dialog-card">
+        <h3 id="verify-title">Respaldo</h3>
+        <p id="verify-message"></p>
+        <div class="dialog-actions">
+          <button type="button" id="verify-close" class="btn btn-primary">Cerrar</button>
+        </div>
+      </div>
+    </div>
 
   </div><!-- /app -->
 

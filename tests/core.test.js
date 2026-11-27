@@ -34,6 +34,11 @@ import {
   necesitaRespaldo,
   categoriasFrecuentes,
   movimientoReciente,
+  empaquetarRespaldo,
+  verificarIntegridadRespaldo,
+  calcularChecksum,
+  diasDesde,
+  crearDatosDemo,
   proximasOcurrencias,
   nombreCategoriaDuplicado,
   eliminarCategoria,
@@ -789,4 +794,89 @@ test('movimientoReciente: fecha y desempate por actualización', () => {
   ];
   assert.equal(movimientoReciente(movs).id, '3');
   assert.equal(movimientoReciente([]), null);
+});
+
+// ---------------------------------------------------------------------------
+// Respaldo verificable
+// ---------------------------------------------------------------------------
+
+test('empaquetarRespaldo: sobre con huella y conteos verificables', async () => {
+  const datos = crearDatosVacios();
+  datos.ingresos = [ingresoFijo('1', 100000, '2026-11-01')];
+  datos.egresos = [egresoFijo('2', 50000, '2026-11-02')];
+
+  const { json, sobre } = await empaquetarRespaldo(datos, { exportadoEn: '2026-11-27T12:00:00.000Z' });
+  assert.equal(sobre.formato, 'clara-respaldo');
+  assert.equal(sobre.registros.total, 2);
+  assert.ok(sobre.checksum.valor.length > 0);
+
+  const r = await verificarIntegridadRespaldo(json);
+  assert.equal(r.valido, true);
+  assert.equal(r.verificado, true);
+  assert.equal(r.datos.ingresos.length, 1);
+});
+
+test('verificarIntegridadRespaldo: detecta datos alterados', async () => {
+  const datos = datosDemo();
+  const { json } = await empaquetarRespaldo(datos);
+  const alterado = json.replace('850000', '999999');
+
+  const r = await verificarIntegridadRespaldo(alterado);
+  assert.equal(r.valido, false);
+  assert.match(r.error, /alterada|incompleta/i);
+});
+
+test('verificarIntegridadRespaldo: acepta respaldos antiguos sin firma', async () => {
+  const r = await verificarIntegridadRespaldo(JSON.stringify(crearDatosVacios()));
+  assert.equal(r.valido, true);
+  assert.equal(r.verificado, false);
+  assert.equal(r.motivo, 'sin-firma');
+});
+
+test('verificarIntegridadRespaldo: detecta conteos que no cuadran', async () => {
+  const { sobre } = await empaquetarRespaldo(datosDemo());
+  sobre.registros.ingresos = 99;
+
+  const r = await verificarIntegridadRespaldo(JSON.stringify(sobre));
+  assert.equal(r.valido, false);
+  assert.match(r.error, /conteos/i);
+});
+
+test('calcularChecksum: FNV-1a es determinista', async () => {
+  const a = await calcularChecksum('clara', 'FNV-1a');
+  const b = await calcularChecksum('clara', 'FNV-1a');
+  assert.deepEqual(a, b);
+  assert.equal(a.algoritmo, 'FNV-1a');
+  assert.notEqual((await calcularChecksum('clarita', 'FNV-1a')).valor, a.valor);
+});
+
+test('diasDesde: hoy, ayer y sin fecha', () => {
+  const ahora = new Date('2026-11-27T18:00:00.000Z');
+  assert.equal(diasDesde('2026-11-27T09:00:00.000Z', ahora), 0);
+  assert.equal(diasDesde('2026-11-25T09:00:00.000Z', ahora), 2);
+  assert.equal(diasDesde(null, ahora), null);
+  assert.equal(diasDesde('no-fecha', ahora), null);
+});
+
+// ---------------------------------------------------------------------------
+// Datos de ejemplo
+// ---------------------------------------------------------------------------
+
+function datosDemo() {
+  return crearDatosDemo('MXN', '2026-11-18', new Date(2026, 10, 18, 12, 0, 0));
+}
+
+test('crearDatosDemo: ejemplo coherente y sin fechas futuras', () => {
+  const d = datosDemo();
+  assert.equal(d.ingresos.length, 1);
+  assert.equal(d.egresos.length, 3);
+  assert.equal(d.pendientes.length, 1);
+  assert.equal(d.presupuestos['cat-egr-alimentacion'], 40000);
+
+  for (const mov of [...d.ingresos, ...d.egresos]) {
+    assert.ok(mov.fecha <= '2026-11-18');
+    const cats = mov.categoriaId.startsWith('cat-ing') ? d.categoriasIngresos : d.categoriasEgresos;
+    assert.ok(cats.some((c) => c.id === mov.categoriaId));
+  }
+  assert.ok(d.pendientes[0].fechaLimite > '2026-11-18');
 });
