@@ -72,6 +72,11 @@ teléfono.
 - `manifest.webmanifest`: instalación y metadatos PWA.
 - `tests/`: 62 pruebas de la lógica principal.
 
+## Roadmap
+
+Las mejoras de la versión 1.2 y su criterio de éxito están en
+[`docs/roadmap-1.2.md`](docs/roadmap-1.2.md).
+
 ## Límites conocidos
 
 - Sin sincronización entre dispositivos; se usa exportar/importar.

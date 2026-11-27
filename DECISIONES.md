@@ -291,3 +291,13 @@ La app se considera terminada cuando:
 - [ ] Un archivo de importación corrupto no daña los datos existentes.
 - [ ] No hay ninguna petición de red a dominios externos.
 - [ ] Todas las alertas de presupuesto se entienden sin ver colores.
+
+---
+
+## 20. Roadmap 1.2 acordado con tres IAs
+
+- El detalle vive en [`docs/roadmap-1.2.md`](docs/roadmap-1.2.md).
+- Orden: red de seguridad de datos, captura en 3 toques, respaldo verificable con Web Share, bienvenida con demo efímero y lenguaje cotidiano, cierre semanal, benchmark de almacenamiento.
+- Fuera del ciclo: IndexedDB (solo medir), cifrado AES-GCM, flujo a 30 días, paywall y reportes avanzados.
+- El demo de bienvenida vive solo en memoria; nunca se persiste ni se exporta.
+- El checksum y la validación de respaldos son internos; la interfaz usa lenguaje llano.
