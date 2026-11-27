@@ -1,0 +1,1347 @@
+// ============================================================================
+// Clara — Lógica de la interfaz de usuario
+// ============================================================================
+// Importa core.js para lógica pura. Maneja DOM, eventos, almacenamiento.
+// ============================================================================
+
+import {
+  // Dinero
+  aCentavos,
+  formatearMonto,
+  // Fechas
+  hoyLocal,
+  mesDe,
+  sumarDias,
+  ultimoDiaDelMes,
+  compararFechas,
+  formatearFecha,
+  // Categorías
+  CATEGORIAS_INGRESOS_DEFAULT,
+  CATEGORIAS_EGRESOS_DEFAULT,
+  idOtros,
+  crearDatosVacios,
+  migrar,
+  // Creación
+  crearIngreso,
+  crearEgreso,
+  crearPendiente,
+  crearReglaRecurrente,
+  // Filtros
+  filtrarIngresos,
+  filtrarEgresos,
+  filtrarPendientes,
+  ordenarPendientes,
+  // Balance y presupuesto
+  balanceMensual,
+  resumenPresupuestos,
+  nivelAlerta,
+  // Recurrentes
+  calcularOcurrencias,
+  generarRecurrentesPendientes,
+  proximasOcurrencias,
+  // Categorías
+  eliminarCategoria,
+  // Importar/exportar
+  validarRespaldo,
+  fusionarDatos,
+  // Navegación
+  mesAnterior,
+  mesSiguiente,
+  nombreMes,
+  MONEDAS_DISPONIBLES,
+} from './core.js';
+
+// ============================================================================
+// Almacenamiento (sección 11 de DECISIONES.md)
+// ============================================================================
+
+const STORAGE_KEY = 'clara:datos';
+const STORAGE_CORRUPT_KEY = 'clara:datos:corrupto';
+
+let datos = null;
+let storageError = false;
+
+function cargar() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return migrar(parsed);
+  } catch (e) {
+    // JSON corrupto: guardar copia y avisar
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        localStorage.setItem(STORAGE_CORRUPT_KEY, raw);
+      }
+    } catch (_) { /* ignorar */ }
+    return null;
+  }
+}
+
+function guardar(nuevosDatos) {
+  if (storageError) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nuevosDatos));
+    datos = nuevosDatos;
+  } catch (e) {
+    if (e.name === 'QuotaExceededError' || e.code === 22) {
+      storageError = true;
+      mostrarStorageWarning();
+    }
+  }
+}
+
+function mostrarStorageWarning() {
+  const el = document.getElementById('storage-warning');
+  if (el) el.classList.remove('hidden');
+}
+
+// ============================================================================
+// Estado de la UI
+// ============================================================================
+
+let vistaActual = 'dashboard';
+let mesActual = mesDe(hoyLocal());
+let mesIngresos = mesDe(hoyLocal());
+let mesEgresos = mesDe(hoyLocal());
+let filtroCategoriaIngresos = '';
+let filtroCategoriaEgresos = '';
+let filtroEstadoPendientes = 'pendiente';
+let editandoIngresoId = null;
+let editandoEgresoId = null;
+let editandoPendienteId = null;
+let opcionesMenuTarget = null; // { id, tipo }
+
+// ============================================================================
+// Referencias DOM
+// ============================================================================
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+// ============================================================================
+// Inicialización
+// ============================================================================
+
+function init() {
+  datos = cargar();
+
+  if (!datos || !datos.configuracion || !datos.configuracion.moneda) {
+    // Primer uso: mostrar onboarding
+    mostrarOnboarding();
+    return;
+  }
+
+  // Aplicar tema
+  aplicarTema(datos.configuracion.tema);
+
+  // Ocultar onboarding, mostrar app
+  $('#onboarding').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+
+  // Auto-registro de recurrentes
+  const hoy = hoyLocal();
+  const resultado = generarRecurrentesPendientes(datos, hoy);
+  if (resultado.generados > 0) {
+    datos = resultado.datos;
+    guardar(datos);
+    mostrarRecurrentesToast(resultado.generados);
+  }
+
+  // Renderizar todo
+  renderizar();
+  conectarEventos();
+}
+
+// ============================================================================
+// Onboarding
+// ============================================================================
+
+function mostrarOnboarding() {
+  const onboarding = $('#onboarding');
+  onboarding.classList.remove('hidden');
+
+  // Sugerir moneda según locale del navegador
+  const locale = navigator.language || 'es-MX';
+  const monedaSelect = $('#moneda-select');
+  if (locale.startsWith('en')) monedaSelect.value = 'USD';
+  else if (locale.startsWith('pt')) monedaSelect.value = 'ARS';
+  else if (locale.startsWith('fr')) monedaSelect.value = 'EUR';
+  else monedaSelect.value = 'MXN';
+
+  $('#onboarding-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const moneda = monedaSelect.value;
+    datos = crearDatosVacios(moneda);
+    guardar(datos);
+
+    onboarding.classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    renderizar();
+    conectarEventos();
+  });
+}
+
+// ============================================================================
+// Navegación
+// ============================================================================
+
+function cambiarVista(vista) {
+  vistaActual = vista;
+
+  // Actualizar tabs
+  $$('.nav-tab').forEach((tab) => {
+    tab.classList.toggle('active', tab.dataset.view === vista);
+  });
+
+  // Mostrar/ocultar vistas
+  $$('.view').forEach((view) => {
+    view.classList.toggle('active', view.id === `view-${vista}`);
+  });
+
+  renderizar();
+}
+
+// ============================================================================
+// Renderizado
+// ============================================================================
+
+function renderizar() {
+  if (!datos) return;
+
+  const moneda = datos.configuracion.moneda;
+
+  if (vistaActual === 'dashboard') renderizarDashboard(moneda);
+  else if (vistaActual === 'ingresos') renderizarIngresos(moneda);
+  else if (vistaActual === 'egresos') renderizarEgresos(moneda);
+  else if (vistaActual === 'pendientes') renderizarPendientes();
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+function renderizarDashboard(moneda) {
+  const hoy = hoyLocal();
+
+  // Título del mes
+  $('#month-title').textContent = nombreMes(mesActual);
+
+  // Balance
+  const balance = balanceMensual(datos.ingresos, datos.egresos, mesActual);
+  $('#balance-ingresos').textContent = formatearMonto(balance.totalIngresos, moneda);
+  $('#balance-egresos').textContent = formatearMonto(balance.totalEgresos, moneda);
+
+  const neto = balance.balance;
+  const netoEl = $('#balance-neto');
+  const totalContainer = $('#balance-total-container');
+
+  if (neto > 0) {
+    netoEl.textContent = formatearMonto(neto, moneda);
+    totalContainer.className = 'balance-total positive';
+  } else if (neto < 0) {
+    netoEl.textContent = '−' + formatearMonto(Math.abs(neto), moneda);
+    totalContainer.className = 'balance-total negative';
+  } else {
+    netoEl.textContent = formatearMonto(0, moneda);
+    totalContainer.className = 'balance-total zero';
+  }
+
+  // Gastos por categoría usando resumenPresupuestos
+  const resumen = resumenPresupuestos(
+    datos.egresos, mesActual, datos.categoriasEgresos, datos.presupuestos
+  ).filter((r) => r.gasto > 0);
+
+  const budgetList = $('#budget-list');
+  const budgetEmpty = $('#budget-empty');
+
+  if (resumen.length === 0) {
+    budgetList.innerHTML = '';
+    budgetEmpty.classList.remove('hidden');
+  } else {
+    budgetEmpty.classList.add('hidden');
+    budgetList.innerHTML = resumen.map((r) => {
+      const porcentaje = r.presupuesto ? Math.min(r.porcentaje, 100) : 0;
+      const claseBarra = r.alerta.color === 'verde' ? 'ok' : r.alerta.color === 'amarillo' ? 'warning' : r.alerta.color === 'naranja' ? 'warning' : 'danger';
+      const claseNivel = r.alerta.color === 'verde' ? 'ok' : r.alerta.color === 'amarillo' ? 'warning' : r.alerta.color === 'naranja' ? 'warning' : 'danger';
+      const restanteTexto = r.presupuesto
+        ? (r.restante >= 0 ? 'Restante: ' + formatearMonto(r.restante, moneda) : 'Excedido por ' + formatearMonto(Math.abs(r.restante), moneda))
+        : '';
+
+      return `
+        <div class="budget-item">
+          <div class="budget-item-header">
+            <div class="budget-item-name">
+              <span class="budget-item-dot" style="background-color:${r.categoriaColor}"></span>
+              ${r.categoriaNombre}
+            </div>
+            <div class="budget-item-amounts">
+              <strong>${formatearMonto(r.gasto, moneda)}</strong>
+              ${r.presupuesto ? ' de ' + formatearMonto(r.presupuesto, moneda) : ''}
+            </div>
+          </div>
+          ${r.presupuesto ? `
+            <div class="budget-bar-container">
+              <div class="budget-bar ${claseBarra}" style="width:${porcentaje}%"></div>
+            </div>
+            <div class="budget-item-status">
+              <span class="budget-item-level ${claseNivel}">${r.alerta.etiqueta}</span>
+              <span class="budget-item-remaining">${restanteTexto}</span>
+            </div>
+          ` : ''}
+          <button class="budget-item-edit" data-cat-id="${r.categoriaId}" aria-label="Editar presupuesto ${r.categoriaNombre}">✏️</button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Próximos pendientes
+  const pendientesProximos = ordenarPendientes(
+    datos.pendientes.filter((p) => p.estado === 'pendiente'),
+    hoy
+  ).slice(0, 5);
+
+  const upcomingList = $('#upcoming-list');
+  const upcomingEmpty = $('#upcoming-empty');
+
+  if (pendientesProximos.length === 0) {
+    upcomingList.innerHTML = '';
+    upcomingEmpty.classList.remove('hidden');
+  } else {
+    upcomingEmpty.classList.add('hidden');
+    upcomingList.innerHTML = pendientesProximos.map((p) => {
+      const fechaTexto = p.fechaLimite ? formatearFecha(p.fechaLimite) : 'Sin fecha';
+      return `<li>
+        <span>${p.titulo}</span>
+        <span class="upcoming-date">${fechaTexto}</span>
+      </li>`;
+    }).join('');
+  }
+
+  // Próximos recurrentes (7 días)
+  const proximos = proximasOcurrencias(datos.reglasRecurrentes, hoy, 7);
+  const recList = $('#recurrentes-proximos-list');
+  const recEmpty = $('#recurrentes-proximos-empty');
+
+  if (proximos.length === 0) {
+    recList.innerHTML = '';
+    recEmpty.classList.remove('hidden');
+  } else {
+    recEmpty.classList.add('hidden');
+    recList.innerHTML = proximos.map((p) => {
+      const cat = datos.categoriasIngresos.find((c) => c.id === p.categoriaId);
+      const catNombre = cat ? cat.nombre : '';
+      return `<li>
+        <span>${p.nota || catNombre}</span>
+        <span class="upcoming-amount">${formatearMonto(p.monto, moneda)}</span>
+        <span class="upcoming-date">${formatearFecha(p.fecha)}</span>
+      </li>`;
+    }).join('');
+  }
+
+  // Estado vacío del dashboard
+  const tieneDatos = datos.ingresos.length > 0 || datos.egresos.length > 0;
+  $('#dashboard-empty').classList.toggle('hidden', tieneDatos);
+}
+
+// ---------------------------------------------------------------------------
+// Ingresos
+// ---------------------------------------------------------------------------
+
+function renderizarIngresos(moneda) {
+  // Título del mes
+  $('#ingresos-month-title').textContent = nombreMes(mesIngresos);
+
+  // Llenar categorías del formulario
+  const catSelect = $('#ingreso-categoria');
+  catSelect.innerHTML = datos.categoriasIngresos.map((c) =>
+    `<option value="${c.id}">${c.nombre}</option>`
+  ).join('');
+
+  // Llenar filtro de categorías
+  const filtroSelect = $('#ingresos-filtro-categoria');
+  const valorActual = filtroSelect.value;
+  filtroSelect.innerHTML = '<option value="">Todas las categorías</option>' +
+    datos.categoriasIngresos.map((c) =>
+      `<option value="${c.id}">${c.nombre}</option>`
+    ).join('');
+  filtroSelect.value = valorActual || '';
+
+  // Filtrar
+  const filtrados = filtrarIngresos(datos.ingresos, mesIngresos, filtroCategoriaIngresos);
+  const lista = $('#ingresos-list');
+  const empty = $('#ingresos-empty');
+
+  if (filtrados.length === 0) {
+    lista.innerHTML = '';
+    empty.classList.remove('hidden');
+  } else {
+    empty.classList.add('hidden');
+    // Ordenar por fecha descendente
+    const ordenados = [...filtrados].sort((a, b) => compararFechas(b.fecha, a.fecha));
+    lista.innerHTML = ordenados.map((ing) => {
+      const cat = datos.categoriasIngresos.find((c) => c.id === ing.categoriaId);
+      const catNombre = cat ? cat.nombre : '';
+      const catColor = cat ? cat.color : '#757575';
+      return `
+        <li class="entry-item">
+          <div class="entry-item-amount income">+${formatearMonto(ing.monto, moneda)}</div>
+          <div class="entry-item-details">
+            <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${catNombre}</span>
+            ${ing.nota ? `<span class="entry-item-note">${ing.nota}</span>` : ''}
+            <span class="entry-item-date">${formatearFecha(ing.fecha)}</span>
+          </div>
+          <div class="entry-item-actions">
+            <button class="btn-icon" data-ingreso-menu="${ing.id}" aria-label="Opciones">⋮</button>
+          </div>
+        </li>
+      `;
+    }).join('');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Egresos
+// ---------------------------------------------------------------------------
+
+function renderizarEgresos(moneda) {
+  // Título del mes
+  $('#egresos-month-title').textContent = nombreMes(mesEgresos);
+
+  // Llenar categorías del formulario
+  const catSelect = $('#egreso-categoria');
+  catSelect.innerHTML = datos.categoriasEgresos.map((c) =>
+    `<option value="${c.id}">${c.nombre}</option>`
+  ).join('');
+
+  // Llenar filtro de categorías
+  const filtroSelect = $('#egresos-filtro-categoria');
+  const valorActual = filtroSelect.value;
+  filtroSelect.innerHTML = '<option value="">Todas las categorías</option>' +
+    datos.categoriasEgresos.map((c) =>
+      `<option value="${c.id}">${c.nombre}</option>`
+    ).join('');
+  filtroSelect.value = valorActual || '';
+
+  // Filtrar
+  const filtrados = filtrarEgresos(datos.egresos, mesEgresos, filtroCategoriaEgresos);
+  const lista = $('#egresos-list');
+  const empty = $('#egresos-empty');
+
+  if (filtrados.length === 0) {
+    lista.innerHTML = '';
+    empty.classList.remove('hidden');
+  } else {
+    empty.classList.add('hidden');
+    const ordenados = [...filtrados].sort((a, b) => compararFechas(b.fecha, a.fecha));
+    lista.innerHTML = ordenados.map((egr) => {
+      const cat = datos.categoriasEgresos.find((c) => c.id === egr.categoriaId);
+      const catNombre = cat ? cat.nombre : '';
+      const catColor = cat ? cat.color : '#757575';
+      return `
+        <li class="entry-item">
+          <div class="entry-item-amount expense">−${formatearMonto(egr.monto, moneda)}</div>
+          <div class="entry-item-details">
+            <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${catNombre}</span>
+            ${egr.nota ? `<span class="entry-item-note">${egr.nota}</span>` : ''}
+            <span class="entry-item-date">${formatearFecha(egr.fecha)}</span>
+          </div>
+          <div class="entry-item-actions">
+            <button class="btn-icon" data-egreso-menu="${egr.id}" aria-label="Opciones">⋮</button>
+          </div>
+        </li>
+      `;
+    }).join('');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pendientes
+// ---------------------------------------------------------------------------
+
+function renderizarPendientes() {
+  const hoy = hoyLocal();
+
+  // Filtrar
+  let filtrados = datos.pendientes;
+  if (filtroEstadoPendientes !== 'todas') {
+    filtrados = filtrarPendientes(filtrados, filtroEstadoPendientes);
+  }
+
+  const ordenados = ordenarPendientes(filtrados, hoy);
+  const lista = $('#pendientes-list');
+  const empty = $('#pendientes-empty');
+
+  if (ordenados.length === 0) {
+    lista.innerHTML = '';
+    empty.classList.remove('hidden');
+  } else {
+    empty.classList.add('hidden');
+    lista.innerHTML = ordenados.map((p) => {
+      const esPendiente = p.estado === 'pendiente';
+      const fechaTexto = p.fechaLimite ? formatearFecha(p.fechaLimite) : 'Sin fecha';
+      return `
+        <li class="entry-item ${esPendiente ? '' : 'completed'}">
+          <button class="entry-item-checkbox ${esPendiente ? '' : 'checked'}"
+                  data-pendiente-check="${p.id}"
+                  aria-label="${esPendiente ? 'Marcar completada' : 'Marcar pendiente'}">
+            ${esPendiente ? '' : '✓'}
+          </button>
+          <div class="entry-item-details">
+            <span class="entry-item-note" style="font-size:var(--font-size-base);color:var(--color-text)">${p.titulo}</span>
+            <span class="entry-item-date">${fechaTexto}</span>
+            ${p.nota ? `<span class="entry-item-note">${p.nota}</span>` : ''}
+          </div>
+          <div class="entry-item-actions">
+            <button class="btn-icon" data-pendiente-menu="${p.id}" aria-label="Opciones">⋮</button>
+          </div>
+        </li>
+      `;
+    }).join('');
+  }
+}
+
+// ============================================================================
+// Eventos
+// ============================================================================
+
+function conectarEventos() {
+  // Navegación por tabs
+  $$('.nav-tab').forEach((tab) => {
+    tab.addEventListener('click', () => cambiarVista(tab.dataset.view));
+  });
+
+  // Botones "Ver todos" con data-goto
+  $$('[data-goto]').forEach((btn) => {
+    btn.addEventListener('click', () => cambiarVista(btn.dataset.goto));
+  });
+
+  // Navegación de mes — Dashboard
+  $('#mes-anterior').addEventListener('click', () => {
+    mesActual = mesAnterior(mesActual);
+    renderizar();
+  });
+  $('#mes-siguiente').addEventListener('click', () => {
+    mesActual = mesSiguiente(mesActual);
+    const hoy = mesDe(hoyLocal());
+    if (compararFechas(mesActual, hoy) <= 0) {
+      mesActual = mesActual === hoy ? hoy : mesSiguiente(mesActual);
+      if (compararFechas(mesActual, hoy) > 0) mesActual = hoy;
+      renderizar();
+    } else {
+      renderizar();
+    }
+  });
+
+  // Navegación de mes — Ingresos
+  $('#ingresos-mes-anterior').addEventListener('click', () => {
+    mesIngresos = mesAnterior(mesIngresos);
+    renderizar();
+  });
+  $('#ingresos-mes-siguiente').addEventListener('click', () => {
+    mesIngresos = mesSiguiente(mesIngresos);
+    renderizar();
+  });
+
+  // Navegación de mes — Egresos
+  $('#egresos-mes-anterior').addEventListener('click', () => {
+    mesEgresos = mesAnterior(mesEgresos);
+    renderizar();
+  });
+  $('#egresos-mes-siguiente').addEventListener('click', () => {
+    mesEgresos = mesSiguiente(mesEgresos);
+    renderizar();
+  });
+
+  // Filtros de categoría
+  $('#ingresos-filtro-categoria').addEventListener('change', (e) => {
+    filtroCategoriaIngresos = e.target.value;
+    renderizar();
+  });
+  $('#egresos-filtro-categoria').addEventListener('change', (e) => {
+    filtroCategoriaEgresos = e.target.value;
+    renderizar();
+  });
+
+  // Filtro de estado pendientes
+  $('#pendientes-filtro-estado').addEventListener('change', (e) => {
+    filtroEstadoPendientes = e.target.value;
+    renderizar();
+  });
+
+  // Botones agregar
+  $('#add-ingreso-btn').addEventListener('click', () => abrirFormIngreso());
+  $('#add-egreso-btn').addEventListener('click', () => abrirFormEgreso());
+  $('#add-pendiente-btn').addEventListener('click', () => abrirFormPendiente());
+
+  // Botones agregar desde estado vacío
+  $('#ingresos-empty-add').addEventListener('click', () => abrirFormIngreso());
+  $('#egresos-empty-add').addEventListener('click', () => abrirFormEgreso());
+  $('#pendientes-empty-add').addEventListener('click', () => abrirFormPendiente());
+
+  // Formularios
+  $('#ingreso-form').addEventListener('submit', (e) => manejarFormIngreso(e));
+  $('#egreso-form').addEventListener('submit', (e) => manejarFormEgreso(e));
+  $('#pendiente-form').addEventListener('submit', (e) => manejarFormPendiente(e));
+
+  // Botones cancelar en formularios
+  $$('[data-cancel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btn.closest('.entry-form').classList.add('hidden');
+    });
+  });
+
+  // Menús de opciones (delegación de eventos)
+  document.addEventListener('click', (e) => {
+    // Menú ingreso
+    const ingresoMenu = e.target.closest('[data-ingreso-menu]');
+    if (ingresoMenu) {
+      mostrarOpcionesMenu(e, ingresoMenu.dataset.ingresoMenu, 'ingreso');
+      return;
+    }
+
+    // Menú egreso
+    const egresoMenu = e.target.closest('[data-egreso-menu]');
+    if (egresoMenu) {
+      mostrarOpcionesMenu(e, egresoMenu.dataset.egresoMenu, 'egreso');
+      return;
+    }
+
+    // Menú pendiente
+    const pendienteMenu = e.target.closest('[data-pendiente-menu]');
+    if (pendienteMenu) {
+      mostrarOpcionesMenuPendiente(e, pendienteMenu.dataset.pendienteMenu);
+      return;
+    }
+
+    // Checkbox pendiente
+    const pendienteCheck = e.target.closest('[data-pendiente-check]');
+    if (pendienteCheck) {
+      togglePendiente(pendienteCheck.dataset.pendienteCheck);
+      return;
+    }
+
+    // Editar presupuesto desde dashboard
+    const budgetEdit = e.target.closest('[data-cat-id]');
+    if (budgetEdit) {
+      abrirDialogPresupuesto(budgetEdit.dataset.catId);
+      return;
+    }
+
+    // Cerrar menús al hacer clic fuera
+    if (!e.target.closest('.options-menu') && !e.target.closest('.settings-menu')) {
+      cerrarOpcionesMenu();
+      cerrarSettingsMenu();
+    }
+  });
+
+  // Acciones del menú de opciones
+  $$('.options-menu-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      const action = item.dataset.action;
+      if (!opcionesMenuTarget) return;
+
+      if (action === 'edit') {
+        if (opcionesMenuTarget.tipo === 'ingreso') abrirFormIngreso(opcionesMenuTarget.id);
+        else if (opcionesMenuTarget.tipo === 'egreso') abrirFormEgreso(opcionesMenuTarget.id);
+      } else if (action === 'delete') {
+        if (opcionesMenuTarget.tipo === 'ingreso') confirmarEliminar('ingreso', opcionesMenuTarget.id);
+        else if (opcionesMenuTarget.tipo === 'egreso') confirmarEliminar('egreso', opcionesMenuTarget.id);
+      } else if (action === 'budget') {
+        // No aplica para ingresos/egresos individuales
+      }
+
+      cerrarOpcionesMenu();
+    });
+  });
+
+  // Diálogo de confirmación
+  $('#confirm-yes').addEventListener('click', () => {
+    if (window._confirmCallback) {
+      window._confirmCallback();
+      window._confirmCallback = null;
+    }
+    cerrarDialogConfirmacion();
+  });
+  $('#confirm-no').addEventListener('click', () => {
+    window._confirmCallback = null;
+    cerrarDialogConfirmacion();
+  });
+
+  // Presupuesto
+  $('#presupuesto-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const montoTexto = $('#presupuesto-monto').value;
+    const centavos = aCentavos(montoTexto);
+
+    if (centavos === null && montoTexto.trim() !== '') {
+      showToast('Monto no válido');
+      return;
+    }
+
+    const catId = window._presupuestoCatId;
+    if (!catId) return;
+
+    if (centavos === null || centavos === 0) {
+      delete datos.presupuestos[catId];
+    } else {
+      datos.presupuestos[catId] = centavos;
+    }
+
+    guardar(datos);
+    cerrarDialogPresupuesto();
+    renderizar();
+  });
+
+  // Botón de configuración
+  $('#settings-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = $('#settings-menu');
+    menu.classList.toggle('hidden');
+  });
+
+  // Acciones del menú de configuración
+  $$('.settings-menu-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      const action = item.dataset.action;
+      cerrarSettingsMenu();
+
+      if (action === 'moneda') cambiarMoneda();
+      else if (action === 'tema') cambiarTema();
+      else if (action === 'exportar') exportarDatos();
+      else if (action === 'importar') $('#import-file').click();
+      else if (action === 'categorias') showToast('Categorías: próximamente');
+    });
+  });
+
+  // Importar archivo
+  $('#import-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    importarArchivo(file);
+    e.target.value = '';
+  });
+
+  // Toast cerrar
+  $('.toast-close').addEventListener('click', () => {
+    $('#recurrentes-toast').classList.add('hidden');
+  });
+  $('#toast').addEventListener('click', () => {
+    $('#toast').classList.add('hidden');
+  });
+
+  // Cerrar menús con Escape
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cerrarOpcionesMenu();
+      cerrarSettingsMenu();
+      cerrarDialogConfirmacion();
+      cerrarDialogPresupuesto();
+    }
+  });
+}
+
+// ============================================================================
+// Formularios
+// ============================================================================
+
+function abrirFormIngreso(editId = null) {
+  const form = $('#ingreso-form');
+  const hoy = hoyLocal();
+
+  if (editId) {
+    const ing = datos.ingresos.find((i) => i.id === editId);
+    if (!ing) return;
+    editandoIngresoId = editId;
+    $('#ingreso-id').value = ing.id;
+    $('#ingreso-monto').value = (ing.monto / 100).toString();
+    $('#ingreso-fecha').value = ing.fecha;
+    $('#ingreso-categoria').value = ing.categoriaId;
+    $('#ingreso-nota').value = ing.nota || '';
+    $('#ingreso-frecuencia').value = 'unico'; // No se edita frecuencia
+  } else {
+    editandoIngresoId = null;
+    $('#ingreso-id').value = '';
+    $('#ingreso-monto').value = '';
+    $('#ingreso-fecha').value = hoy;
+    $('#ingreso-categoria').value = datos.categoriasIngresos[0]?.id || '';
+    $('#ingreso-nota').value = '';
+    $('#ingreso-frecuencia').value = 'unico';
+  }
+
+  // Limpiar errores
+  form.querySelectorAll('.form-error').forEach((el) => el.textContent = '');
+  form.querySelectorAll('input').forEach((el) => el.classList.remove('invalid'));
+
+  form.classList.remove('hidden');
+  $('#ingreso-monto').focus();
+}
+
+function manejarFormIngreso(e) {
+  e.preventDefault();
+  const moneda = datos.configuracion.moneda;
+  const hoy = hoyLocal();
+
+  // Validar monto
+  const montoTexto = $('#ingreso-monto').value;
+  const centavos = aCentavos(montoTexto);
+  const montoError = $('#ingreso-monto-error');
+  const montoInput = $('#ingreso-monto');
+
+  if (!centavos) {
+    montoError.textContent = 'Ingresa un monto válido mayor a 0.';
+    montoInput.classList.add('invalid');
+    return;
+  }
+  montoError.textContent = '';
+  montoInput.classList.remove('invalid');
+
+  // Validar fecha
+  const fecha = $('#ingreso-fecha').value;
+  const fechaError = $('#ingreso-fecha-error');
+  const fechaInput = $('#ingreso-fecha');
+
+  if (!fecha) {
+    fechaError.textContent = 'La fecha es obligatoria.';
+    fechaInput.classList.add('invalid');
+    return;
+  }
+  if (fecha > hoy) {
+    fechaError.textContent = 'La fecha no puede estar en el futuro.';
+    fechaInput.classList.add('invalid');
+    return;
+  }
+  fechaError.textContent = '';
+  fechaInput.classList.remove('invalid');
+
+  // Validar categoría
+  const categoriaId = $('#ingreso-categoria').value;
+  if (!categoriaId) {
+    $('#ingreso-categoria-error').textContent = 'Selecciona una categoría.';
+    return;
+  }
+
+  const nota = $('#ingreso-nota').value.trim();
+  const frecuencia = $('#ingreso-frecuencia').value;
+
+  if (editandoIngresoId) {
+    // Editar
+    const idx = datos.ingresos.findIndex((i) => i.id === editandoIngresoId);
+    if (idx === -1) return;
+    const ahora = new Date();
+    datos.ingresos[idx].monto = centavos;
+    datos.ingresos[idx].fecha = fecha;
+    datos.ingresos[idx].categoriaId = categoriaId;
+    datos.ingresos[idx].nota = nota;
+    datos.ingresos[idx].actualizadoEn = ahora.toISOString();
+    guardar(datos);
+    showToast('Ingreso actualizado');
+  } else {
+    // Crear
+    const ingreso = crearIngreso({
+      monto: centavos,
+      fecha,
+      categoriaId,
+      nota,
+    });
+    datos.ingresos.push(ingreso);
+
+    // Si es recurrente, crear regla
+    if (frecuencia !== 'unico') {
+      const regla = crearReglaRecurrente({
+        monto: centavos,
+        categoriaId,
+        nota,
+        frecuencia,
+        fechaInicio: fecha,
+      });
+
+      // Si fecha <= hoy, el primer ingreso ya existe. Si fecha > hoy, solo la regla.
+      // Pero ya validamos fecha <= hoy arriba, así que el ingreso existe.
+      // Vincular el ingreso con la regla
+      ingreso.reglaId = regla.id;
+      datos.reglasRecurrentes.push(regla);
+    }
+
+    guardar(datos);
+    showToast('Ingreso registrado');
+  }
+
+  $('#ingreso-form').classList.add('hidden');
+  renderizar();
+}
+
+function abrirFormEgreso(editId = null) {
+  const form = $('#egreso-form');
+  const hoy = hoyLocal();
+
+  if (editId) {
+    const egr = datos.egresos.find((e) => e.id === editId);
+    if (!egr) return;
+    editandoEgresoId = editId;
+    $('#egreso-id').value = egr.id;
+    $('#egreso-monto').value = (egr.monto / 100).toString();
+    $('#egreso-fecha').value = egr.fecha;
+    $('#egreso-categoria').value = egr.categoriaId;
+    $('#egreso-nota').value = egr.nota || '';
+  } else {
+    editandoEgresoId = null;
+    $('#egreso-id').value = '';
+    $('#egreso-monto').value = '';
+    $('#egreso-fecha').value = hoy;
+    $('#egreso-categoria').value = datos.categoriasEgresos[0]?.id || '';
+    $('#egreso-nota').value = '';
+  }
+
+  form.querySelectorAll('.form-error').forEach((el) => el.textContent = '');
+  form.querySelectorAll('input').forEach((el) => el.classList.remove('invalid'));
+
+  form.classList.remove('hidden');
+  $('#egreso-monto').focus();
+}
+
+function manejarFormEgreso(e) {
+  e.preventDefault();
+
+  // Validar monto
+  const montoTexto = $('#egreso-monto').value;
+  const centavos = aCentavos(montoTexto);
+  const montoError = $('#egreso-monto-error');
+  const montoInput = $('#egreso-monto');
+
+  if (!centavos) {
+    montoError.textContent = 'Ingresa un monto válido mayor a 0.';
+    montoInput.classList.add('invalid');
+    return;
+  }
+  montoError.textContent = '';
+  montoInput.classList.remove('invalid');
+
+  // Validar fecha
+  const fecha = $('#egreso-fecha').value;
+  const fechaError = $('#egreso-fecha-error');
+  const fechaInput = $('#egreso-fecha');
+  const hoy = hoyLocal();
+
+  if (!fecha) {
+    fechaError.textContent = 'La fecha es obligatoria.';
+    fechaInput.classList.add('invalid');
+    return;
+  }
+  if (fecha > hoy) {
+    fechaError.textContent = 'La fecha no puede estar en el futuro.';
+    fechaInput.classList.add('invalid');
+    return;
+  }
+  fechaError.textContent = '';
+  fechaInput.classList.remove('invalid');
+
+  // Validar categoría
+  const categoriaId = $('#egreso-categoria').value;
+  if (!categoriaId) {
+    $('#egreso-categoria-error').textContent = 'Selecciona una categoría.';
+    return;
+  }
+
+  const nota = $('#egreso-nota').value.trim();
+
+  if (editandoEgresoId) {
+    const idx = datos.egresos.findIndex((e) => e.id === editandoEgresoId);
+    if (idx === -1) return;
+    const ahora = new Date();
+    datos.egresos[idx].monto = centavos;
+    datos.egresos[idx].fecha = fecha;
+    datos.egresos[idx].categoriaId = categoriaId;
+    datos.egresos[idx].nota = nota;
+    datos.egresos[idx].actualizadoEn = ahora.toISOString();
+    guardar(datos);
+    showToast('Egreso actualizado');
+  } else {
+    const egreso = crearEgreso({
+      monto: centavos,
+      fecha,
+      categoriaId,
+      nota,
+    });
+    datos.egresos.push(egreso);
+    guardar(datos);
+    showToast('Egreso registrado');
+  }
+
+  $('#egreso-form').classList.add('hidden');
+  renderizar();
+}
+
+function abrirFormPendiente(editId = null) {
+  const form = $('#pendiente-form');
+
+  if (editId) {
+    const p = datos.pendientes.find((pe) => pe.id === editId);
+    if (!p) return;
+    editandoPendienteId = editId;
+    $('#pendiente-id').value = p.id;
+    $('#pendiente-titulo').value = p.titulo;
+    $('#pendiente-fecha').value = p.fechaLimite || '';
+    $('#pendiente-nota').value = p.nota || '';
+  } else {
+    editandoPendienteId = null;
+    $('#pendiente-id').value = '';
+    $('#pendiente-titulo').value = '';
+    $('#pendiente-fecha').value = '';
+    $('#pendiente-nota').value = '';
+  }
+
+  form.querySelectorAll('.form-error').forEach((el) => el.textContent = '');
+  form.querySelectorAll('input').forEach((el) => el.classList.remove('invalid'));
+
+  form.classList.remove('hidden');
+  $('#pendiente-titulo').focus();
+}
+
+function manejarFormPendiente(e) {
+  e.preventDefault();
+
+  const titulo = $('#pendiente-titulo').value.trim();
+  const tituloError = $('#pendiente-titulo-error');
+  const tituloInput = $('#pendiente-titulo');
+
+  if (!titulo) {
+    tituloError.textContent = 'El título es obligatorio.';
+    tituloInput.classList.add('invalid');
+    return;
+  }
+  tituloError.textContent = '';
+  tituloInput.classList.remove('invalid');
+
+  const fechaLimite = $('#pendiente-fecha').value || '';
+  const nota = $('#pendiente-nota').value.trim();
+
+  if (editandoPendienteId) {
+    const idx = datos.pendientes.findIndex((p) => p.id === editandoPendienteId);
+    if (idx === -1) return;
+    const ahora = new Date();
+    datos.pendientes[idx].titulo = titulo;
+    datos.pendientes[idx].fechaLimite = fechaLimite;
+    datos.pendientes[idx].nota = nota;
+    datos.pendientes[idx].actualizadoEn = ahora.toISOString();
+    guardar(datos);
+    showToast('Pendiente actualizado');
+  } else {
+    const pendiente = crearPendiente({
+      titulo,
+      fechaLimite,
+      nota,
+    });
+    datos.pendientes.push(pendiente);
+    guardar(datos);
+    showToast('Pendiente creado');
+  }
+
+  $('#pendiente-form').classList.add('hidden');
+  renderizar();
+}
+
+// ============================================================================
+// Eliminar
+// ============================================================================
+
+function confirmarEliminar(tipo, id) {
+  const titulo = tipo === 'ingreso' ? '¿Eliminar ingreso?' : '¿Eliminar egreso?';
+  const mensaje = 'Esta acción no se puede deshacer.';
+
+  $('#confirm-title').textContent = titulo;
+  $('#confirm-message').textContent = mensaje;
+  $('#confirm-dialog').classList.remove('hidden');
+
+  window._confirmCallback = () => {
+    if (tipo === 'ingreso') {
+      datos.ingresos = datos.ingresos.filter((i) => i.id !== id);
+    } else if (tipo === 'egreso') {
+      datos.egresos = datos.egresos.filter((e) => e.id !== id);
+    }
+    guardar(datos);
+    showToast(`${tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} eliminado`);
+    renderizar();
+  };
+}
+
+function confirmarEliminarPendiente(id) {
+  $('#confirm-title').textContent = '¿Eliminar pendiente?';
+  $('#confirm-message').textContent = 'Esta acción no se puede deshacer.';
+  $('#confirm-dialog').classList.remove('hidden');
+
+  window._confirmCallback = () => {
+    datos.pendientes = datos.pendientes.filter((p) => p.id !== id);
+    guardar(datos);
+    showToast('Pendiente eliminado');
+    renderizar();
+  };
+}
+
+function cerrarDialogConfirmacion() {
+  $('#confirm-dialog').classList.add('hidden');
+}
+
+// ============================================================================
+// Pendientes: toggle
+// ============================================================================
+
+function togglePendiente(id) {
+  const p = datos.pendientes.find((pe) => pe.id === id);
+  if (!p) return;
+
+  const ahora = new Date();
+  if (p.estado === 'pendiente') {
+    p.estado = 'completada';
+  } else {
+    p.estado = 'pendiente';
+  }
+  p.actualizadoEn = ahora.toISOString();
+  guardar(datos);
+  renderizar();
+}
+
+// ============================================================================
+// Menú de opciones
+// ============================================================================
+
+function mostrarOpcionesMenu(event, id, tipo) {
+  cerrarOpcionesMenu();
+  opcionesMenuTarget = { id, tipo };
+
+  const menu = $('#options-menu');
+  const rect = event.target.getBoundingClientRect();
+
+  // Mostrar/ocultar opciones según tipo
+  const budgetItem = menu.querySelector('[data-action="budget"]');
+  if (budgetItem) {
+    budgetItem.style.display = tipo === 'egreso' ? 'block' : 'none';
+  }
+
+  menu.style.top = `${rect.bottom + 4}px`;
+  menu.style.right = `${window.innerWidth - rect.right}px`;
+  menu.style.left = 'auto';
+  menu.classList.remove('hidden');
+}
+
+function mostrarOpcionesMenuPendiente(event, id) {
+  cerrarOpcionesMenu();
+  opcionesMenuTarget = { id, tipo: 'pendiente' };
+
+  const menu = $('#options-menu');
+
+  // Mostrar solo editar y eliminar para pendientes
+  const budgetItem = menu.querySelector('[data-action="budget"]');
+  if (budgetItem) budgetItem.style.display = 'none';
+
+  const rect = event.target.getBoundingClientRect();
+  menu.style.top = `${rect.bottom + 4}px`;
+  menu.style.right = `${window.innerWidth - rect.right}px`;
+  menu.style.left = 'auto';
+  menu.classList.remove('hidden');
+
+  // Conectar acciones para pendientes
+  $$('.options-menu-item').forEach((item) => {
+    item.onclick = () => {
+      const action = item.dataset.action;
+      if (action === 'edit') abrirFormPendiente(id);
+      else if (action === 'delete') confirmarEliminarPendiente(id);
+      cerrarOpcionesMenu();
+    };
+  });
+}
+
+function cerrarOpcionesMenu() {
+  $('#options-menu').classList.add('hidden');
+  opcionesMenuTarget = null;
+}
+
+// ============================================================================
+// Presupuesto
+// ============================================================================
+
+function abrirDialogPresupuesto(catId) {
+  const cat = datos.categoriasEgresos.find((c) => c.id === catId);
+  if (!cat) return;
+
+  const moneda = datos.configuracion.moneda;
+  window._presupuestoCatId = catId;
+
+  $('#presupuesto-categoria-nombre').textContent = cat.nombre;
+  const presupuestoActual = datos.presupuestos[catId];
+  $('#presupuesto-monto').value = presupuestoActual ? (presupuestoActual / 100).toString() : '';
+
+  $('#presupuesto-dialog').classList.remove('hidden');
+  $('#presupuesto-monto').focus();
+}
+
+function cerrarDialogPresupuesto() {
+  $('#presupuesto-dialog').classList.add('hidden');
+  window._presupuestoCatId = null;
+}
+
+// ============================================================================
+// Configuración
+// ============================================================================
+
+function cerrarSettingsMenu() {
+  $('#settings-menu').classList.add('hidden');
+}
+
+function cambiarMoneda() {
+  const monedaActual = datos.configuracion.moneda;
+  const monedas = MONEDAS_DISPONIBLES;
+  const opciones = monedas
+    .filter((m) => m !== monedaActual)
+    .map((m) => `${m} (${m})`)
+    .join('\n');
+
+  const nueva = prompt(
+    `Moneda actual: ${monedaActual}\n\nCambiar moneda solo afecta la visualización, no convierte tus montos.\n\nSelecciona una moneda:\n${opciones}`,
+    monedaActual
+  );
+
+  if (nueva && monedas.includes(nueva.trim())) {
+    datos.configuracion.moneda = nueva.trim();
+    guardar(datos);
+    renderizar();
+    showToast(`Moneda cambiada a ${nueva.trim()}`);
+  }
+}
+
+function cambiarTema() {
+  const temaActual = datos.configuracion.tema;
+  const temas = ['auto', 'claro', 'oscuro'];
+  const opciones = temas.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join('\n');
+
+  const nuevo = prompt(
+    `Tema actual: ${temaActual}\n\nSelecciona un tema:\n${opciones}`,
+    temaActual
+  );
+
+  if (nuevo && temas.includes(nuevo.trim().toLowerCase())) {
+    datos.configuracion.tema = nuevo.trim().toLowerCase();
+    guardar(datos);
+    aplicarTema(datos.configuracion.tema);
+    showToast(`Tema cambiado a ${datos.configuracion.tema}`);
+  }
+}
+
+function aplicarTema(tema) {
+  const html = document.documentElement;
+  if (tema === 'auto') {
+    html.removeAttribute('data-theme');
+  } else {
+    html.setAttribute('data-theme', tema);
+  }
+}
+
+// ============================================================================
+// Exportar / Importar
+// ============================================================================
+
+function exportarDatos() {
+  if (!datos) return;
+
+  const hoy = hoyLocal();
+  const filename = `clara-respaldo-${hoy}.json`;
+  const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+
+  showToast('Datos exportados');
+}
+
+function importarArchivo(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const texto = e.target.result;
+
+    try {
+      const resultado = validarRespaldo(texto);
+
+      if (!resultado.valido) {
+        showToast(`Error: ${resultado.error}`);
+        return;
+      }
+
+      const importado = resultado.datos;
+
+      // Preguntar modo de importación
+      const modo = prompt(
+        'Importar datos:\n1 = Reemplazar todo (se perderán los datos actuales)\n2 = Fusionar con datos actuales',
+        '2'
+      );
+
+      if (modo === null) return;
+
+      if (modo === '1') {
+        // Reemplazar todo
+        const titulo = '¿Reemplazar todos los datos?';
+        const mensaje = 'Se perderán todos los datos actuales. Se descargará un respaldo antes.';
+        $('#confirm-title').textContent = titulo;
+        $('#confirm-message').textContent = mensaje;
+        $('#confirm-dialog').classList.remove('hidden');
+
+        // Descargar respaldo primero
+        exportarDatos();
+
+        window._confirmCallback = () => {
+          datos = migrar(importado);
+          guardar(datos);
+          renderizar();
+          showToast('Datos reemplazados');
+        };
+      } else {
+        // Fusionar
+        const fusionResultado = fusionarDatos(datos, importado);
+        datos = fusionResultado.datos;
+        guardar(datos);
+        renderizar();
+        const r = fusionResultado.resumen;
+        showToast(`${r.agregados} agregados, ${r.actualizados} actualizados, ${r.sinCambios} sin cambios`);
+      }
+    } catch (err) {
+      showToast('El archivo no es válido.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ============================================================================
+// Toast y notificaciones
+// ============================================================================
+
+function showToast(mensaje, duracion = 3000) {
+  const toast = $('#toast');
+  $('#toast-text').textContent = mensaje;
+  toast.classList.remove('hidden');
+
+  clearTimeout(window._toastTimeout);
+  window._toastTimeout = setTimeout(() => {
+    toast.classList.add('hidden');
+  }, duracion);
+}
+
+function mostrarRecurrentesToast(cantidad) {
+  const toast = $('#recurrentes-toast');
+  $('#recurrentes-toast-text').textContent = `Se registraron ${cantidad} ingresos recurrentes.`;
+  toast.classList.remove('hidden');
+
+  clearTimeout(window._recurrentesTimeout);
+  window._recurrentesTimeout = setTimeout(() => {
+    toast.classList.add('hidden');
+  }, 5000);
+}
+
+// ============================================================================
+// Arrancar
+// ============================================================================
+
+init();

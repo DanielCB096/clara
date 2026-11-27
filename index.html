@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2e7d32">
+  <meta name="description" content="Clara — Finanzas personales sin servidor, offline-first.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>Clara — Finanzas personales</title>
+</head>
+<body>
+  <!-- ================================================================= -->
+  <!-- Onboarding: solo aparece la primera vez                           -->
+  <!-- ================================================================= -->
+  <div id="onboarding" class="screen hidden">
+    <div class="onboarding-card">
+      <h1>¡Bienvenido a Clara!</h1>
+      <p>Tu dinero, organizado y sin complicaciones.</p>
+      <form id="onboarding-form">
+        <label for="moneda-select">¿En qué moneda trabajas?</label>
+        <select id="moneda-select" name="moneda" required>
+          <option value="MXN">Peso mexicano (MXN)</option>
+          <option value="USD">Dólar (USD)</option>
+          <option value="EUR">Euro (EUR)</option>
+          <option value="COP">Peso colombiano (COP)</option>
+          <option value="ARS">Peso argentino (ARS)</option>
+          <option value="CLP">Peso chileno (CLP)</option>
+          <option value="PEN">Sol peruano (PEN)</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Comenzar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- App principal                                                     -->
+  <!-- ================================================================= -->
+  <div id="app" class="hidden">
+
+    <!-- Header -->
+    <header class="app-header">
+      <h1 class="app-title">Clara</h1>
+      <nav class="nav-tabs" aria-label="Navegación principal">
+        <button class="nav-tab active" data-view="dashboard" aria-label="Dashboard">
+          <span class="nav-icon" aria-hidden="true">🏠</span>
+          <span class="nav-label">Inicio</span>
+        </button>
+        <button class="nav-tab" data-view="ingresos" aria-label="Ingresos">
+          <span class="nav-icon" aria-hidden="true">💰</span>
+          <span class="nav-label">Ingresos</span>
+        </button>
+        <button class="nav-tab" data-view="egresos" aria-label="Egresos">
+          <span class="nav-icon" aria-hidden="true">💸</span>
+          <span class="nav-label">Egresos</span>
+        </button>
+        <button class="nav-tab" data-view="pendientes" aria-label="Pendientes">
+          <span class="nav-icon" aria-hidden="true">✅</span>
+          <span class="nav-label">Pendientes</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Mensaje de recurrentes generados -->
+    <div id="recurrentes-toast" class="toast hidden" role="alert" aria-live="polite">
+      <span id="recurrentes-toast-text"></span>
+      <button class="toast-close" aria-label="Cerrar">&times;</button>
+    </div>
+
+    <!-- Aviso de almacenamiento -->
+    <div id="storage-warning" class="storage-warning hidden" role="alert">
+      <p>⚠️ No se pudo guardar. Exporta un respaldo para no perder datos.</p>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Vista: Dashboard                                                  -->
+    <!-- ================================================================= -->
+    <main id="view-dashboard" class="view active">
+      <!-- Navegación de mes -->
+      <div class="month-nav">
+        <button class="btn btn-icon" id="mes-anterior" aria-label="Mes anterior">◀</button>
+        <h2 class="month-title" id="month-title"></h2>
+        <button class="btn btn-icon" id="mes-siguiente" aria-label="Mes siguiente">▶</button>
+      </div>
+
+      <!-- Balance -->
+      <section class="balance-card" aria-label="Balance del mes">
+        <div class="balance-row">
+          <div class="balance-item income">
+            <span class="balance-label">Ingresos</span>
+            <span class="balance-value" id="balance-ingresos">$0.00</span>
+          </div>
+          <div class="balance-item expense">
+            <span class="balance-label">Egresos</span>
+            <span class="balance-value" id="balance-egresos">$0.00</span>
+          </div>
+        </div>
+        <div class="balance-total" id="balance-total-container">
+          <span class="balance-label">Balance</span>
+          <span class="balance-value" id="balance-neto">$0.00</span>
+        </div>
+      </section>
+
+      <!-- Gastos por categoría -->
+      <section class="budget-section" aria-label="Presupuestos">
+        <h3>Gastos por categoría</h3>
+        <div id="budget-list" class="budget-list"></div>
+        <div id="budget-empty" class="empty-state hidden">
+          <p>Aún no hay gastos este mes.</p>
+        </div>
+      </section>
+
+      <!-- Próximos pendientes -->
+      <section class="upcoming-section" aria-label="Próximos pendientes">
+        <div class="section-header">
+          <h3>Próximos pendientes</h3>
+          <button class="btn btn-link" data-goto="pendientes">Ver todos</button>
+        </div>
+        <ul id="upcoming-list" class="upcoming-list"></ul>
+        <div id="upcoming-empty" class="empty-state hidden">
+          <p>No hay pendientes próximos.</p>
+        </div>
+      </section>
+
+      <!-- Próximos recurrentes -->
+      <section class="upcoming-section" aria-label="Ingresos recurrentes próximos">
+        <h3>Próximos ingresos recurrentes</h3>
+        <ul id="recurrentes-proximos-list" class="upcoming-list"></ul>
+        <div id="recurrentes-proximos-empty" class="empty-state hidden">
+          <p>No hay ingresos recurrentes próximos.</p>
+        </div>
+      </section>
+
+      <!-- Estado vacío del dashboard -->
+      <div id="dashboard-empty" class="empty-state hidden">
+        <p>Bienvenido a Clara. Comienza registrando tus ingresos y egresos.</p>
+        <div class="empty-actions">
+          <button class="btn btn-primary" data-goto="ingresos">Agregar ingreso</button>
+          <button class="btn btn-secondary" data-goto="egresos">Agregar egreso</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ================================================================= -->
+    <!-- Vista: Ingresos                                                   -->
+    <!-- ================================================================= -->
+    <main id="view-ingresos" class="view">
+      <div class="view-header">
+        <h2>Ingresos</h2>
+        <button class="btn btn-primary btn-add" id="add-ingreso-btn" aria-label="Agregar ingreso">
+          + Nuevo ingreso
+        </button>
+      </div>
+
+      <!-- Formulario de ingreso -->
+      <form id="ingreso-form" class="entry-form hidden" aria-label="Formulario de ingreso">
+        <input type="hidden" id="ingreso-id">
+
+        <div class="form-group">
+          <label for="ingreso-monto">Monto</label>
+          <input type="text" id="ingreso-monto" inputmode="decimal" placeholder="0.00" required
+                 aria-describedby="ingreso-monto-error">
+          <span class="form-error" id="ingreso-monto-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="ingreso-fecha">Fecha</label>
+          <input type="date" id="ingreso-fecha" required>
+          <span class="form-error" id="ingreso-fecha-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="ingreso-categoria">Categoría</label>
+          <select id="ingreso-categoria" required aria-describedby="ingreso-categoria-error">
+            <!-- Se llena dinámicamente -->
+          </select>
+          <span class="form-error" id="ingreso-categoria-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="ingreso-nota">Nota</label>
+          <input type="text" id="ingreso-nota" placeholder="Ej: Sueldo octubre" maxlength="100">
+        </div>
+
+        <div class="form-group">
+          <label for="ingreso-frecuencia">Frecuencia</label>
+          <select id="ingreso-frecuencia">
+            <option value="unico">Único</option>
+            <option value="semanal">Semanal</option>
+            <option value="quincenal">Quincenal</option>
+            <option value="mensual">Mensual</option>
+          </select>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" class="btn btn-secondary" data-cancel>Cancelar</button>
+        </div>
+      </form>
+
+      <!-- Filtros -->
+      <div class="filters">
+        <div class="month-nav-inline">
+          <button class="btn btn-icon" id="ingresos-mes-anterior" aria-label="Mes anterior">◀</button>
+          <span class="month-title-inline" id="ingresos-month-title"></span>
+          <button class="btn btn-icon" id="ingresos-mes-siguiente" aria-label="Mes siguiente">▶</button>
+        </div>
+        <select id="ingresos-filtro-categoria" aria-label="Filtrar por categoría">
+          <option value="">Todas las categorías</option>
+        </select>
+      </div>
+
+      <!-- Lista de ingresos -->
+      <ul id="ingresos-list" class="entry-list"></ul>
+      <div id="ingresos-empty" class="empty-state hidden">
+        <p>Aún no tienes ingresos este mes.</p>
+        <button class="btn btn-primary" id="ingresos-empty-add">Agregar el primero</button>
+      </div>
+    </main>
+
+    <!-- ================================================================= -->
+    <!-- Vista: Egresos                                                    -->
+    <!-- ================================================================= -->
+    <main id="view-egresos" class="view">
+      <div class="view-header">
+        <h2>Egresos</h2>
+        <button class="btn btn-primary btn-add" id="add-egreso-btn" aria-label="Agregar egreso">
+          + Nuevo egreso
+        </button>
+      </div>
+
+      <!-- Formulario de egreso -->
+      <form id="egreso-form" class="entry-form hidden" aria-label="Formulario de egreso">
+        <input type="hidden" id="egreso-id">
+
+        <div class="form-group">
+          <label for="egreso-monto">Monto</label>
+          <input type="text" id="egreso-monto" inputmode="decimal" placeholder="0.00" required
+                 aria-describedby="egreso-monto-error">
+          <span class="form-error" id="egreso-monto-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="egreso-fecha">Fecha</label>
+          <input type="date" id="egreso-fecha" required>
+          <span class="form-error" id="egreso-fecha-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="egreso-categoria">Categoría</label>
+          <select id="egreso-categoria" required aria-describedby="egreso-categoria-error">
+            <!-- Se llena dinámicamente -->
+          </select>
+          <span class="form-error" id="egreso-categoria-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="egreso-nota">Nota</label>
+          <input type="text" id="egreso-nota" placeholder="Ej: Supermercado" maxlength="100">
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" class="btn btn-secondary" data-cancel>Cancelar</button>
+        </div>
+      </form>
+
+      <!-- Filtros -->
+      <div class="filters">
+        <div class="month-nav-inline">
+          <button class="btn btn-icon" id="egresos-mes-anterior" aria-label="Mes anterior">◀</button>
+          <span class="month-title-inline" id="egresos-month-title"></span>
+          <button class="btn btn-icon" id="egresos-mes-siguiente" aria-label="Mes siguiente">▶</button>
+        </div>
+        <select id="egresos-filtro-categoria" aria-label="Filtrar por categoría">
+          <option value="">Todas las categorías</option>
+        </select>
+      </div>
+
+      <!-- Lista de egresos -->
+      <ul id="egresos-list" class="entry-list"></ul>
+      <div id="egresos-empty" class="empty-state hidden">
+        <p>Aún no tienes egresos este mes.</p>
+        <button class="btn btn-primary" id="egresos-empty-add">Agregar el primero</button>
+      </div>
+    </main>
+
+    <!-- ================================================================= -->
+    <!-- Vista: Pendientes (placeholder, se completa en Fase 4)            -->
+    <!-- ================================================================= -->
+    <main id="view-pendientes" class="view">
+      <div class="view-header">
+        <h2>Pendientes</h2>
+        <button class="btn btn-primary btn-add" id="add-pendiente-btn" aria-label="Agregar pendiente">
+          + Nuevo pendiente
+        </button>
+      </div>
+
+      <!-- Formulario de pendiente -->
+      <form id="pendiente-form" class="entry-form hidden" aria-label="Formulario de pendiente">
+        <input type="hidden" id="pendiente-id">
+
+        <div class="form-group">
+          <label for="pendiente-titulo">Título</label>
+          <input type="text" id="pendiente-titulo" placeholder="¿Qué necesitas hacer?" maxlength="120" required
+                 aria-describedby="pendiente-titulo-error">
+          <span class="form-error" id="pendiente-titulo-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="pendiente-fecha">Fecha límite</label>
+          <input type="date" id="pendiente-fecha">
+        </div>
+
+        <div class="form-group">
+          <label for="pendiente-nota">Nota</label>
+          <input type="text" id="pendiente-nota" placeholder="Detalles adicionales" maxlength="200">
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" class="btn btn-secondary" data-cancel>Cancelar</button>
+        </div>
+      </form>
+
+      <!-- Filtros -->
+      <div class="filters">
+        <select id="pendientes-filtro-estado" aria-label="Filtrar por estado">
+          <option value="pendiente">Pendientes</option>
+          <option value="completada">Completadas</option>
+          <option value="todas">Todas</option>
+        </select>
+      </div>
+
+      <!-- Lista de pendientes -->
+      <ul id="pendientes-list" class="entry-list"></ul>
+      <div id="pendientes-empty" class="empty-state hidden">
+        <p>No hay pendientes.</p>
+        <button class="btn btn-primary" id="pendientes-empty-add">Agregar uno</button>
+      </div>
+    </main>
+
+    <!-- ================================================================= -->
+    <!-- Diálogo de confirmación                                           -->
+    <!-- ================================================================= -->
+    <div id="confirm-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="dialog-card">
+        <h3 id="confirm-title">¿Estás seguro?</h3>
+        <p id="confirm-message"></p>
+        <div class="dialog-actions">
+          <button class="btn btn-danger" id="confirm-yes">Sí, eliminar</button>
+          <button class="btn btn-secondary" id="confirm-no">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Diálogo de presupuesto                                            -->
+    <!-- ================================================================= -->
+    <div id="presupuesto-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="presupuesto-title">
+      <div class="dialog-card">
+        <h3 id="presupuesto-title">Editar presupuesto</h3>
+        <p id="presupuesto-categoria-nombre"></p>
+        <form id="presupuesto-form">
+          <div class="form-group">
+            <label for="presupuesto-monto">Límite mensual</label>
+            <input type="text" id="presupuesto-monto" inputmode="decimal" placeholder="0.00">
+          </div>
+          <div class="dialog-actions">
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <button type="button" class="btn btn-secondary" data-cancel>Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Menú de opciones (para cada item de la lista)                     -->
+    <!-- ================================================================= -->
+    <div id="options-menu" class="options-menu hidden" role="menu">
+      <button class="options-menu-item" data-action="edit" role="menuitem">Editar</button>
+      <button class="options-menu-item" data-action="budget" role="menuitem">Presupuesto</button>
+      <button class="options-menu-item" data-action="delete" role="menuitem">Eliminar</button>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Toast de notificación                                             -->
+    <!-- ================================================================= -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite">
+      <span id="toast-text"></span>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Menú de configuración (accesible desde el header)                 -->
+    <!-- ================================================================= -->
+    <button class="settings-btn" id="settings-btn" aria-label="Configuración">⚙️</button>
+    <div id="settings-menu" class="settings-menu hidden" role="menu">
+      <button class="settings-menu-item" data-action="categorias" role="menuitem">Categorías</button>
+      <button class="settings-menu-item" data-action="moneda" role="menuitem">Moneda</button>
+      <button class="settings-menu-item" data-action="tema" role="menuitem">Tema</button>
+      <button class="settings-menu-item" data-action="exportar" role="menuitem">Exportar datos</button>
+      <button class="settings-menu-item" data-action="importar" role="menuitem">Importar datos</button>
+    </div>
+
+    <!-- Input oculto para importar -->
+    <input type="file" id="import-file" accept=".json" class="hidden">
+
+  </div><!-- /app -->
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
