@@ -78,6 +78,8 @@ Si falla uno de los cuatro, el ciclo siguiente se dedica a eso y no a funciones 
 
 ## Estado
 
+Roadmap completado en 1.4.0. El 1.5.0 cierra la infraestructura offline y abre el piloto: [`piloto-clara.md`](piloto-clara.md).
+
 - [x] 1. Red de seguridad (1.2.0)
 - [x] 2. Captura en 3 toques (1.2.0)
 - [x] 3. Respaldo verificable y Web Share (1.3.0)

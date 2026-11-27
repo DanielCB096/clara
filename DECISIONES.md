@@ -333,3 +333,22 @@ La app se considera terminada cuando:
 - No se guarda un documento de cierre ni se envía nada: se calcula al vuelo desde los movimientos.
 - El benchmark (`scripts/benchmark-storage.mjs`) muestra 48 % de 5 MB a 10 años y 96 % a 20 años. No se migra a IndexedDB; se muestra el uso en ajustes y se archivará por año solo si hace falta.
 - Ajustes muestra “Datos: X KB · Y % de 5 MB”.
+
+---
+
+## 24. Service worker con actualización explícita (1.5.0)
+
+- El SW se registra en HTTPS y en `localhost` solo con `?sw=1`, para no servir versiones viejas durante el desarrollo.
+- Precache atómico por versión (`clara-shell-vN`); navegación y assets salen del mismo caché para no mezclar HTML y JS.
+- Sin `skipWaiting()` automático: la versión nueva espera y se avisa con un banner; al aceptar se envía `SKIP_WAITING`, se limpian cachés viejas y se recarga una sola vez.
+- No se usan nombres de archivo con hash todavía; se reevaluará si aparece un despliegue parcial.
+- Verificado en local: registro, modo avión, aviso de v10, actualización y regreso a v9 sin cachés huérfanas.
+
+## 25. Pausar y validar antes de agregar producto
+
+- Tres IAs coincidieron: la funcionalidad actual alcanza para el piloto; el riesgo está en el hábito y en la confianza, no en el código.
+- Antes del piloto solo faltan HTTPS, pruebas en teléfonos reales y el ensayo de restauración/actualización.
+- No se agregan categorías editables, nube, multi-dispositivo, reportes ni CFDI durante el piloto.
+- Se aclara en la interfaz que “te queda libre” son ingresos menos egresos registrados, no efectivo en caja.
+- Se retira “Categorías: próximamente” del menú.
+- Plan y criterios de cancelación en `docs/piloto-clara.md`.

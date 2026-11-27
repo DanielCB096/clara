@@ -16,7 +16,8 @@ el teléfono o la computadora donde se usa.
 - **Exportar/importar** una copia JSON con huella de integridad para cambiar de dispositivo.
 - **Probar un respaldo** antes de necesitarlo y compartirlo a WhatsApp o correo desde el teléfono.
 - **Modo ejemplo** para explorar la app sin guardar nada.
-- Modo claro/oscuro, interfaz en español y funcionamiento sin red.
+- Funciona **sin conexión** después de la primera visita, con aviso de nueva versión.
+- Modo claro/oscuro e interfaz en español.
 
 ## Frontera con el negocio
 
@@ -55,6 +56,10 @@ npm test
 npm run check
 ```
 
+Para probar el service worker en local, abre <http://localhost:4173/?sw=1>.
+Sin ese parámetro no se registra en `localhost`, para no servir versiones viejas
+mientras se edita.
+
 ## Instalar en el teléfono
 
 No uses la IP local para la instalación definitiva: los navegadores solo activan
@@ -83,7 +88,9 @@ teléfono.
 ## Roadmap
 
 El roadmap y su criterio de éxito están en [`docs/roadmap-1.2.md`](docs/roadmap-1.2.md).
+El plan del piloto está en [`docs/piloto-clara.md`](docs/piloto-clara.md).
 El benchmark de almacenamiento está en [`docs/benchmark-almacenamiento.md`](docs/benchmark-almacenamiento.md).
+El diseño del service worker está en [`docs/service-worker.md`](docs/service-worker.md).
 
 ## Límites conocidos
 
@@ -91,9 +98,10 @@ El benchmark de almacenamiento está en [`docs/benchmark-almacenamiento.md`](doc
 - Sin cuentas bancarias ni conciliación automática.
 - Sin CFDI ni funciones fiscales.
 - Sin backend: no hay usuarios, roles ni recuperación remota.
-- El service worker aún no se registra desde la app; la instalación offline real se validará al publicar en HTTPS.
+- En iPhone, el sistema puede borrar el almacenamiento de una PWA sin uso; el respaldo externo sigue siendo obligatorio.
+- Los datos no se sincronizan entre teléfonos: un solo dispositivo a la vez.
 
 ## Estado
 
-Versión **1.4.0**. Incluye captura rápida, red de seguridad de datos, respaldos verificables, modo ejemplo y cierre semanal. Producto independiente del catálogo SistemaMaestro; no forma
+Versión **1.5.0**. Incluye captura rápida, red de seguridad de datos, respaldos verificables, modo ejemplo, cierre semanal y funcionamiento sin conexión. Producto independiente del catálogo SistemaMaestro; no forma
 parte del núcleo de POSale ni de Centro Fit.

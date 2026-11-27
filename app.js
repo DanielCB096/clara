@@ -1003,7 +1003,6 @@ function conectarEventos() {
       else if (action === 'exportar') exportarDatos();
       else if (action === 'importar') $('#import-file').click();
       else if (action === 'probar-respaldo') $('#verify-file').click();
-      else if (action === 'categorias') showToast('Categorías: próximamente');
     });
   });
 
@@ -1962,7 +1961,69 @@ function mostrarRecurrentesToast(cantidad) {
 }
 
 // ============================================================================
+// Service worker y actualizaciones
+// ============================================================================
+
+let actualizacionSolicitada = false;
+
+function registrarServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+
+  // En desarrollo (localhost) el SW se activa solo con ?sw=1 para no servir
+  // versiones viejas mientras se edita. En HTTPS se registra siempre.
+  const esLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const forzar = new URLSearchParams(location.search).has('sw');
+  if (esLocal && !forzar) return;
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then((registro) => {
+        registro.update().catch(() => { /* sin red */ });
+
+        if (registro.waiting && navigator.serviceWorker.controller) {
+          mostrarAvisoActualizacion(registro);
+        }
+
+        registro.addEventListener('updatefound', () => {
+          const nuevo = registro.installing;
+          if (!nuevo) return;
+          nuevo.addEventListener('statechange', () => {
+            if (nuevo.state === 'installed' && navigator.serviceWorker.controller) {
+              mostrarAvisoActualizacion(registro);
+            }
+          });
+        });
+      })
+      .catch(() => { /* navegador sin soporte o contexto inseguro */ });
+  });
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!actualizacionSolicitada) return;
+    actualizacionSolicitada = false;
+    location.reload();
+  });
+}
+
+function mostrarAvisoActualizacion(registro) {
+  const banner = $('#update-banner');
+  const boton = $('#update-now');
+  if (!banner || !boton) return;
+
+  banner.classList.remove('hidden');
+  boton.onclick = () => {
+    actualizacionSolicitada = true;
+    boton.disabled = true;
+    boton.textContent = 'Actualizando…';
+
+    const esperando = registro.waiting;
+    if (esperando) esperando.postMessage({ type: 'SKIP_WAITING' });
+    else location.reload();
+  };
+}
+
+// ============================================================================
 // Arrancar
 // ============================================================================
 
 init();
+registrarServiceWorker();

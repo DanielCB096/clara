@@ -110,6 +110,11 @@
       <button type="button" id="demo-start" class="btn btn-primary">Empezar con mis datos</button>
     </div>
 
+    <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
+      <p>Hay una versión nueva de Clara.</p>
+      <button type="button" id="update-now" class="btn btn-primary">Actualizar</button>
+    </div>
+
     <!-- ================================================================= -->
     <!-- Vista: Dashboard                                                  -->
     <!-- ================================================================= -->
@@ -166,6 +171,7 @@
           </div>
           <div id="week-top" class="week-top"></div>
           <p id="week-budgets" class="week-budgets"></p>
+          <p class="week-note">Solo cuenta los movimientos que registraste; no es el efectivo disponible en tu caja.</p>
         </div>
 
         <div id="week-empty" class="empty-state hidden">
@@ -467,7 +473,6 @@
     <!-- ================================================================= -->
     <button class="settings-btn" id="settings-btn" aria-label="Configuración">⚙️</button>
     <div id="settings-menu" class="settings-menu hidden" role="menu">
-      <button class="settings-menu-item" data-action="categorias" role="menuitem">Categorías</button>
       <button class="settings-menu-item" data-action="moneda" role="menuitem">Moneda</button>
       <button class="settings-menu-item" data-action="tema" role="menuitem">Tema</button>
       <button class="settings-menu-item" data-action="exportar" role="menuitem">Exportar datos</button>

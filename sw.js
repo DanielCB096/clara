@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clara-shell-v8';
+﻿const CACHE_NAME = 'clara-shell-v9';
 const APP_SHELL = [
   './',
   './index.html',
@@ -14,12 +14,9 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting()),
-  );
+  // No se activa solo: espera a que la persona pulse "Actualizar" para que
+  // HTML y JS cambien juntos y no queden versiones mezcladas.
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
 });
 
 self.addEventListener('activate', (event) => {
@@ -40,25 +37,27 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    // La navegaciÃ³n tambiÃ©n sale de la cachÃ©: la app siempre carga un shell
+    // consistente. La actualizaciÃ³n se ofrece con un aviso explÃ­cito.
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return response;
-        })
-        .catch(async () => {
-          const cachedRequest = await caches.match(request);
-          if (cachedRequest) return cachedRequest;
-          return (
-            (await caches.match('./index.html')) ||
-            (await caches.match('./offline.html')) ||
-            new Response('Clara no está disponible sin conexión.', {
-              status: 503,
-              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-            })
-          );
-        }),
+      caches.match('./index.html').then((cached) => {
+        if (cached) return cached;
+        return fetch(request)
+          .then((response) => {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            return response;
+          })
+          .catch(async () => {
+            return (
+              (await caches.match('./offline.html')) ||
+              new Response('Clara no estÃ¡ disponible sin conexiÃ³n.', {
+                status: 503,
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+              })
+            );
+          });
+      }),
     );
     return;
   }
@@ -79,5 +78,8 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data === 'SKIP_WAITING' || event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
+
