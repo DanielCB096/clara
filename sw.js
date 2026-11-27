@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clara-shell-v7';
+const CACHE_NAME = 'clara-shell-v8';
 const APP_SHELL = [
   './',
   './index.html',

@@ -82,5 +82,5 @@ Si falla uno de los cuatro, el ciclo siguiente se dedica a eso y no a funciones 
 - [x] 2. Captura en 3 toques (1.2.0)
 - [x] 3. Respaldo verificable y Web Share (1.3.0)
 - [x] 4. Bienvenida con demo efímero (1.3.0; el lenguaje cotidiano se integra al cierre semanal)
-- [ ] 5. Cierre semanal
-- [ ] 6. Benchmark y uso de almacenamiento
+- [x] 5. Cierre semanal (1.4.0)
+- [x] 6. Benchmark y uso de almacenamiento (1.4.0)

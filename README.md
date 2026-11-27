@@ -11,6 +11,7 @@ el teléfono o la computadora donde se usa.
 - **Pendientes** con fecha límite y estado.
 - **Reglas recurrentes** de ingresos (semanal, quincenal o mensual).
 - **Resumen mensual**: balance, gastos por categoría y próximos pendientes.
+- **Cierre semanal**: lo que entró, lo que salió, lo que queda libre, comparación con la semana anterior y presupuestos al 80 %.
 - **Captura rápida**: botón flotante, monto primero, categorías frecuentes y repetir el último movimiento.
 - **Exportar/importar** una copia JSON con huella de integridad para cambiar de dispositivo.
 - **Probar un respaldo** antes de necesitarlo y compartirlo a WhatsApp o correo desde el teléfono.
@@ -77,12 +78,12 @@ teléfono.
 - `sw.js`: caché offline.
 - `offline.html`: respaldo si aún no hay caché.
 - `manifest.webmanifest`: instalación y metadatos PWA.
-- `tests/`: 86 pruebas de la lógica, el almacenamiento, la recuperación y los respaldos.
+- `tests/`: 91 pruebas de la lógica, el almacenamiento, la recuperación, los respaldos y el cierre semanal.
 
 ## Roadmap
 
-Las mejoras de la versión 1.2 y su criterio de éxito están en
-[`docs/roadmap-1.2.md`](docs/roadmap-1.2.md).
+El roadmap y su criterio de éxito están en [`docs/roadmap-1.2.md`](docs/roadmap-1.2.md).
+El benchmark de almacenamiento está en [`docs/benchmark-almacenamiento.md`](docs/benchmark-almacenamiento.md).
 
 ## Límites conocidos
 
@@ -94,5 +95,5 @@ Las mejoras de la versión 1.2 y su criterio de éxito están en
 
 ## Estado
 
-Versión **1.3.0**. Incluye captura rápida, red de seguridad de datos, respaldos verificables y modo ejemplo. Producto independiente del catálogo SistemaMaestro; no forma
+Versión **1.4.0**. Incluye captura rápida, red de seguridad de datos, respaldos verificables, modo ejemplo y cierre semanal. Producto independiente del catálogo SistemaMaestro; no forma
 parte del núcleo de POSale ni de Centro Fit.

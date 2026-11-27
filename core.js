@@ -1241,3 +1241,126 @@ export function crearDatosDemo(moneda = 'MXN', hoy = hoyLocal(), ahora = new Dat
 
   return datos;
 }
+
+// ---------------------------------------------------------------------------
+// Cierre semanal y almacenamiento
+// ---------------------------------------------------------------------------
+
+/**
+ * Resumen de los últimos `dias` días (incluyendo hoy) contra el periodo
+ * anterior. Solo lectura: no modifica datos.
+ */
+export function resumenSemanal(datos, hoy = hoyLocal(), opciones = {}) {
+  const dias = opciones.dias || 7;
+  const desde = sumarDias(hoy, -(dias - 1));
+  const hastaAnterior = sumarDias(hoy, -dias);
+  const desdeAnterior = sumarDias(hoy, -(dias * 2 - 1));
+  const enRango = (fecha, desdeRango, hastaRango) => Boolean(fecha) && fecha >= desdeRango && fecha <= hastaRango;
+
+  const ingresos = datos.ingresos || [];
+  const egresos = datos.egresos || [];
+
+  const ingresosActual = ingresos.filter((m) => enRango(m.fecha, desde, hoy));
+  const egresosActual = egresos.filter((m) => enRango(m.fecha, desde, hoy));
+  const ingresosAnterior = ingresos.filter((m) => enRango(m.fecha, desdeAnterior, hastaAnterior));
+  const egresosAnterior = egresos.filter((m) => enRango(m.fecha, desdeAnterior, hastaAnterior));
+
+  const sumar = (lista) => lista.reduce((total, m) => total + m.monto, 0);
+
+  const totalIngresos = sumar(ingresosActual);
+  const totalEgresos = sumar(egresosActual);
+  const totalIngresosAnterior = sumar(ingresosAnterior);
+  const totalEgresosAnterior = sumar(egresosAnterior);
+
+  const porCategoria = new Map();
+  for (const egreso of egresosActual) {
+    porCategoria.set(egreso.categoriaId, (porCategoria.get(egreso.categoriaId) || 0) + egreso.monto);
+  }
+  const topCategorias = Array.from(porCategoria.entries())
+    .map(([categoriaId, total]) => {
+      const cat = (datos.categoriasEgresos || []).find((c) => c.id === categoriaId);
+      return {
+        categoriaId,
+        nombre: cat ? cat.nombre : 'Otros',
+        color: cat ? cat.color : '#757575',
+        total,
+      };
+    })
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 3);
+
+  const presupuestosAlerta = resumenPresupuestos(
+    egresos,
+    mesDe(hoy),
+    datos.categoriasEgresos || [],
+    datos.presupuestos || {}
+  )
+    .filter((p) => p.porcentaje !== null && p.porcentaje >= 80)
+    .sort((a, b) => b.porcentaje - a.porcentaje);
+
+  const movimientos = ingresosActual.length + egresosActual.length;
+  const movimientosAnterior = ingresosAnterior.length + egresosAnterior.length;
+
+  return {
+    desde,
+    hasta: hoy,
+    desdeAnterior,
+    hastaAnterior,
+    actual: {
+      ingresos: totalIngresos,
+      egresos: totalEgresos,
+      balance: totalIngresos - totalEgresos,
+      movimientos,
+    },
+    anterior: {
+      ingresos: totalIngresosAnterior,
+      egresos: totalEgresosAnterior,
+      balance: totalIngresosAnterior - totalEgresosAnterior,
+      movimientos: movimientosAnterior,
+    },
+    diferencia: {
+      ingresos: totalIngresos - totalIngresosAnterior,
+      egresos: totalEgresos - totalEgresosAnterior,
+      balance: (totalIngresos - totalEgresos) - (totalIngresosAnterior - totalEgresosAnterior),
+    },
+    topCategorias,
+    presupuestosAlerta,
+    vacia: movimientos === 0 && movimientosAnterior === 0,
+  };
+}
+
+/**
+ * Tamaño del documento serializado: caracteres (como los cuenta localStorage)
+ * y bytes UTF-8 (para una estimación conservadora).
+ */
+export function tamanoJson(datos) {
+  const texto = JSON.stringify(datos ?? null);
+  return {
+    caracteres: texto.length,
+    bytes: new TextEncoder().encode(texto).length,
+  };
+}
+
+export const LIMITE_LOCALSTORAGE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Uso estimado del espacio disponible en localStorage.
+ */
+export function usoAlmacenamiento(datos, limiteBytes = LIMITE_LOCALSTORAGE_BYTES) {
+  const { caracteres, bytes } = tamanoJson(datos);
+  const porcentaje = limiteBytes > 0 ? Math.min(100, Math.round((bytes * 100) / limiteBytes)) : 0;
+  return { caracteres, bytes, limiteBytes, porcentaje };
+}
+
+/**
+ * Formatea bytes en B, KB o MB para mostrar en ajustes.
+ */
+export function formatearBytes(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

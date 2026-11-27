@@ -1531,3 +1531,120 @@ body {
 .dialog-actions-column .btn {
   width: 100%;
 }
+
+/* ----------------------------------------------------------------- */
+/* Cierre semanal                                                    */
+/* ----------------------------------------------------------------- */
+
+.week-section {
+  background-color: var(--color-surface);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-lg);
+  margin-bottom: var(--spacing-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.week-range {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.week-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+}
+
+.week-stat {
+  background-color: var(--color-bg);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.week-stat-wide {
+  grid-column: 1 / -1;
+}
+
+.week-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.week-value {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+}
+
+.week-value.income,
+.week-value.positive {
+  color: var(--color-income);
+}
+
+.week-value.expense,
+.week-value.negative {
+  color: var(--color-expense);
+}
+
+.week-delta {
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.week-delta.good {
+  color: var(--color-income);
+}
+
+.week-delta.bad {
+  color: var(--color-expense);
+}
+
+.week-delta.neutral {
+  color: var(--color-text-secondary);
+}
+
+.week-top {
+  margin-top: var(--spacing-md);
+}
+
+.week-subtitle {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: var(--spacing-xs);
+}
+
+.week-top-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.week-top-row:last-child {
+  border-bottom: none;
+}
+
+.week-top-name {
+  flex: 1;
+  font-size: var(--font-size-sm);
+}
+
+.week-top-amount {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.week-budgets {
+  margin-top: var(--spacing-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-warning);
+}

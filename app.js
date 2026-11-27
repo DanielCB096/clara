@@ -51,6 +51,9 @@ import {
   diasDesde,
   crearDatosDemo,
   contarRegistros,
+  resumenSemanal,
+  usoAlmacenamiento,
+  formatearBytes,
   // Navegación
   mesAnterior,
   mesSiguiente,
@@ -532,6 +535,79 @@ function renderizarDashboard(moneda) {
   // Estado vacío del dashboard
   const tieneDatos = datos.ingresos.length > 0 || datos.egresos.length > 0;
   $('#dashboard-empty').classList.toggle('hidden', tieneDatos);
+
+  // Cierre semanal (solo lectura)
+  renderizarSemana(moneda, hoy);
+}
+
+function renderizarSemana(moneda, hoy) {
+  const r = resumenSemanal(datos, hoy);
+  $('#week-range').textContent = `${formatearFecha(r.desde)} – ${formatearFecha(r.hasta)}`;
+
+  const conDatos = !r.vacia;
+  $('#week-content').classList.toggle('hidden', !conDatos);
+  $('#week-empty').classList.toggle('hidden', conDatos);
+  if (!conDatos) return;
+
+  $('#week-ingresos').textContent = formatearMonto(r.actual.ingresos, moneda);
+  $('#week-egresos').textContent = formatearMonto(r.actual.egresos, moneda);
+
+  const balanceEl = $('#week-balance');
+  if (r.actual.balance < 0) {
+    balanceEl.textContent = '−' + formatearMonto(Math.abs(r.actual.balance), moneda);
+    balanceEl.className = 'week-value negative';
+  } else {
+    balanceEl.textContent = formatearMonto(r.actual.balance, moneda);
+    balanceEl.className = 'week-value positive';
+  }
+
+  const hayAnterior = r.anterior.movimientos > 0;
+  aplicarDelta('#week-delta-ingresos', r.diferencia.ingresos, hayAnterior, moneda);
+  aplicarDelta('#week-delta-egresos', r.diferencia.egresos, hayAnterior, moneda, true);
+  aplicarDelta('#week-delta-balance', r.diferencia.balance, hayAnterior, moneda);
+
+  const top = $('#week-top');
+  if (r.topCategorias.length === 0) {
+    top.innerHTML = '';
+  } else {
+    top.innerHTML = `<p class="week-subtitle">En qué se fue</p>` + r.topCategorias.map((c) => `
+      <div class="week-top-row">
+        <span class="budget-item-dot" style="background-color:${c.color}"></span>
+        <span class="week-top-name">${c.nombre}</span>
+        <span class="week-top-amount">${formatearMonto(c.total, moneda)}</span>
+      </div>
+    `).join('');
+  }
+
+  const alertas = $('#week-budgets');
+  if (r.presupuestosAlerta.length === 0) {
+    alertas.textContent = '';
+  } else {
+    const primeras = r.presupuestosAlerta.slice(0, 2)
+      .map((p) => `${p.categoriaNombre} al ${p.porcentaje} %`);
+    const extra = r.presupuestosAlerta.length > 2 ? ` y ${r.presupuestosAlerta.length - 2} más` : '';
+    alertas.textContent = `Presupuestos: ${primeras.join(', ')}${extra}.`;
+  }
+}
+
+function aplicarDelta(selector, valor, hayAnterior, moneda, invertir = false) {
+  const el = $(selector);
+  if (!el) return;
+
+  if (!hayAnterior) {
+    el.textContent = 'Sin semana anterior';
+    el.className = 'week-delta neutral';
+    return;
+  }
+  if (valor === 0) {
+    el.textContent = 'Igual que la anterior';
+    el.className = 'week-delta neutral';
+    return;
+  }
+
+  const bueno = invertir ? valor < 0 : valor > 0;
+  el.textContent = `${valor > 0 ? '▲' : '▼'} ${formatearMonto(Math.abs(valor), moneda)} vs. anterior`;
+  el.className = `week-delta ${bueno ? 'good' : 'bad'}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -910,7 +986,10 @@ function conectarEventos() {
     e.stopPropagation();
     const menu = $('#settings-menu');
     menu.classList.toggle('hidden');
-    if (!menu.classList.contains('hidden')) actualizarEstadoRespaldo();
+    if (!menu.classList.contains('hidden')) {
+      actualizarEstadoRespaldo();
+      actualizarEstadoAlmacenamiento();
+    }
   });
 
   // Acciones del menú de configuración
@@ -1716,6 +1795,24 @@ function actualizarEstadoRespaldo() {
 
 function pluralizar(cantidad, singular, plural) {
   return `${cantidad} ${cantidad === 1 ? singular : plural}`;
+}
+
+function actualizarEstadoAlmacenamiento() {
+  const el = $('#storage-status');
+  if (!el) return;
+
+  if (modoDemo) {
+    el.textContent = 'Modo ejemplo: no ocupa almacenamiento.';
+    return;
+  }
+  if (!datos) {
+    el.textContent = '';
+    return;
+  }
+
+  const uso = usoAlmacenamiento(datos);
+  const porcentaje = uso.porcentaje === 0 && uso.bytes > 0 ? '<1' : String(uso.porcentaje);
+  el.textContent = `Datos: ${formatearBytes(uso.bytes)} · ${porcentaje}% de 5 MB`;
 }
 
 async function verificarArchivo(file) {

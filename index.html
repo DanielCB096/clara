@@ -98,7 +98,7 @@
     </div>
 
     <div id="backup-reminder" class="backup-reminder hidden" role="status" aria-live="polite">
-      <p>Tus datos viven solo en este teléfono. Descarga un respaldo para no perderlos si cambias de equipo.</p>
+      <p>Tus datos viven solo en este teléfono. Guarda un respaldo para no perderlos si cambias de equipo.</p>
       <div class="backup-reminder-actions">
         <button type="button" id="backup-now" class="btn btn-primary">Guardar respaldo</button>
         <button type="button" id="backup-later" class="btn btn-secondary">Ahora no</button>
@@ -136,6 +136,40 @@
         <div class="balance-total" id="balance-total-container">
           <span class="balance-label">Balance</span>
           <span class="balance-value" id="balance-neto">$0.00</span>
+        </div>
+      </section>
+
+      <!-- Cierre semanal -->
+      <section class="week-section" aria-labelledby="week-title">
+        <div class="section-header">
+          <h3 id="week-title">Tu semana</h3>
+          <span id="week-range" class="week-range"></span>
+        </div>
+
+        <div id="week-content">
+          <div class="week-grid">
+            <div class="week-stat">
+              <span class="week-label">Lo que entró</span>
+              <span class="week-value income" id="week-ingresos">$0.00</span>
+              <span class="week-delta neutral" id="week-delta-ingresos"></span>
+            </div>
+            <div class="week-stat">
+              <span class="week-label">Lo que salió</span>
+              <span class="week-value expense" id="week-egresos">$0.00</span>
+              <span class="week-delta neutral" id="week-delta-egresos"></span>
+            </div>
+            <div class="week-stat week-stat-wide">
+              <span class="week-label">Te queda libre</span>
+              <span class="week-value positive" id="week-balance">$0.00</span>
+              <span class="week-delta neutral" id="week-delta-balance"></span>
+            </div>
+          </div>
+          <div id="week-top" class="week-top"></div>
+          <p id="week-budgets" class="week-budgets"></p>
+        </div>
+
+        <div id="week-empty" class="empty-state hidden">
+          <p>Aún no hay movimientos esta semana ni la anterior. Registra uno para ver tu cierre.</p>
         </div>
       </section>
 
@@ -440,6 +474,7 @@
       <button class="settings-menu-item" data-action="importar" role="menuitem">Importar datos</button>
       <button class="settings-menu-item" data-action="probar-respaldo" role="menuitem">Probar un respaldo</button>
       <p id="backup-status" class="settings-status"></p>
+      <p id="storage-status" class="settings-status"></p>
     </div>
 
     <!-- ================================================================= -->

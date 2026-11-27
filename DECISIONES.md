@@ -324,3 +324,12 @@ La app se considera terminada cuando:
 - La interfaz dice “huella”, no “checksum”: detecta daños, no autentica al autor.
 - El modo ejemplo se genera en memoria, nunca se persiste ni se exporta; “Empezar con mis datos” crea un documento vacío y descarta el ejemplo.
 - Pendiente: registrar el service worker con un aviso de actualización antes de prometer offline en producción.
+
+---
+
+## 23. Cierre semanal y benchmark de almacenamiento (1.4.0)
+
+- El cierre semanal es solo lectura: últimos 7 días contra los 7 anteriores, con “Lo que entró”, “Lo que salió”, “Te queda libre”, top 3 de gastos y presupuestos al 80 %.
+- No se guarda un documento de cierre ni se envía nada: se calcula al vuelo desde los movimientos.
+- El benchmark (`scripts/benchmark-storage.mjs`) muestra 48 % de 5 MB a 10 años y 96 % a 20 años. No se migra a IndexedDB; se muestra el uso en ajustes y se archivará por año solo si hace falta.
+- Ajustes muestra “Datos: X KB · Y % de 5 MB”.

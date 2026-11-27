@@ -39,6 +39,10 @@ import {
   calcularChecksum,
   diasDesde,
   crearDatosDemo,
+  resumenSemanal,
+  tamanoJson,
+  usoAlmacenamiento,
+  formatearBytes,
   proximasOcurrencias,
   nombreCategoriaDuplicado,
   eliminarCategoria,
@@ -879,4 +883,88 @@ test('crearDatosDemo: ejemplo coherente y sin fechas futuras', () => {
     assert.ok(cats.some((c) => c.id === mov.categoriaId));
   }
   assert.ok(d.pendientes[0].fechaLimite > '2026-11-18');
+});
+
+// ---------------------------------------------------------------------------
+// Cierre semanal
+// ---------------------------------------------------------------------------
+
+function datosSemana() {
+  const d = crearDatosVacios();
+  d.ingresos = [
+    { id: 'a1', monto: 100000, fecha: '2026-11-18', categoriaId: 'cat-ing-trabajo' },
+    { id: 'a2', monto: 50000, fecha: '2026-11-15', categoriaId: 'cat-ing-trabajo' },
+    { id: 'p1', monto: 80000, fecha: '2026-11-10', categoriaId: 'cat-ing-trabajo' },
+  ];
+  d.egresos = [
+    { id: 'e1', monto: 20000, fecha: '2026-11-17', categoriaId: 'cat-egr-alimentacion' },
+    { id: 'e2', monto: 30000, fecha: '2026-11-13', categoriaId: 'cat-egr-transporte' },
+    { id: 'e3', monto: 10000, fecha: '2026-11-09', categoriaId: 'cat-egr-servicios' },
+  ];
+  d.presupuestos['cat-egr-alimentacion'] = 25000;
+  return d;
+}
+
+test('resumenSemanal: totales, comparación y top de categorías', () => {
+  const r = resumenSemanal(datosSemana(), '2026-11-18');
+
+  assert.equal(r.desde, '2026-11-12');
+  assert.equal(r.hasta, '2026-11-18');
+  assert.equal(r.desdeAnterior, '2026-11-05');
+  assert.equal(r.hastaAnterior, '2026-11-11');
+
+  assert.deepEqual(r.actual, { ingresos: 150000, egresos: 50000, balance: 100000, movimientos: 4 });
+  assert.deepEqual(r.anterior, { ingresos: 80000, egresos: 10000, balance: 70000, movimientos: 2 });
+  assert.deepEqual(r.diferencia, { ingresos: 70000, egresos: 40000, balance: 30000 });
+
+  assert.deepEqual(r.topCategorias.map((c) => [c.nombre, c.total]), [
+    ['Transporte', 30000],
+    ['Alimentación', 20000],
+  ]);
+});
+
+test('resumenSemanal: límites de la ventana y alerta de presupuesto', () => {
+  const d = datosSemana();
+  d.ingresos.push({ id: 'borde', monto: 1, fecha: '2026-11-12', categoriaId: 'cat-ing-trabajo' });
+  d.egresos.push({ id: 'fuera', monto: 999, fecha: '2026-11-11', categoriaId: 'cat-egr-otros' });
+
+  const r = resumenSemanal(d, '2026-11-18');
+  assert.equal(r.actual.ingresos, 150001);
+  assert.equal(r.actual.egresos, 50000);
+  assert.equal(r.presupuestosAlerta.length, 1);
+  assert.equal(r.presupuestosAlerta[0].categoriaId, 'cat-egr-alimentacion');
+  assert.equal(r.presupuestosAlerta[0].porcentaje, 80);
+});
+
+test('resumenSemanal: semana vacía', () => {
+  const r = resumenSemanal(crearDatosVacios(), '2026-11-18');
+  assert.equal(r.vacia, true);
+  assert.equal(r.actual.movimientos, 0);
+  assert.deepEqual(r.topCategorias, []);
+  assert.deepEqual(r.presupuestosAlerta, []);
+});
+
+// ---------------------------------------------------------------------------
+// Almacenamiento
+// ---------------------------------------------------------------------------
+
+test('tamanoJson y usoAlmacenamiento', () => {
+  const t = tamanoJson({ a: 1 });
+  assert.equal(t.caracteres, 7);
+  assert.equal(t.bytes, 7);
+
+  const uso = usoAlmacenamiento({ a: 1 }, 100);
+  assert.equal(uso.porcentaje, 7);
+  assert.equal(uso.limiteBytes, 100);
+
+  const grande = usoAlmacenamiento(crearDatosVacios(), 5 * 1024 * 1024);
+  assert.ok(grande.porcentaje >= 0 && grande.porcentaje <= 100);
+});
+
+test('formatearBytes: B, KB y MB', () => {
+  assert.equal(formatearBytes(512), '512 B');
+  assert.equal(formatearBytes(1536), '1.5 KB');
+  assert.equal(formatearBytes(10240), '10 KB');
+  assert.equal(formatearBytes(1024 * 1024), '1.0 MB');
+  assert.equal(formatearBytes(-1), '—');
 });
