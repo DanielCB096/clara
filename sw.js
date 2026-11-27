@@ -1,10 +1,11 @@
-const CACHE_NAME = 'clara-shell-v4';
+const CACHE_NAME = 'clara-shell-v5';
 const APP_SHELL = [
   './',
   './index.html',
   './offline.html',
   './styles.css',
   './core.js',
+  './storage.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',

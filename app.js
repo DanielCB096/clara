@@ -45,6 +45,8 @@ import {
   validarRespaldo,
   necesitaRespaldo,
   fusionarDatos,
+  categoriasFrecuentes,
+  movimientoReciente,
   // Navegación
   mesAnterior,
   mesSiguiente,
@@ -52,47 +54,55 @@ import {
   MONEDAS_DISPONIBLES,
 } from './core.js';
 
+import {
+  RESPALDO_KEY,
+  RESPALDO_OMITIDO_KEY,
+  cargarDe,
+  guardarEn,
+  crearSnapshot,
+  restaurarSnapshot,
+  haySnapshot,
+  infoSnapshot,
+} from './storage.js';
+
 // ============================================================================
 // Almacenamiento (sección 11 de DECISIONES.md)
 // ============================================================================
 
-const STORAGE_KEY = 'clara:datos';
-const STORAGE_CORRUPT_KEY = 'clara:datos:corrupto';
-const RESPALDO_KEY = 'clara:ultimo-respaldo';
-const RESPALDO_OMITIDO_KEY = 'clara:respaldo-omitido-hasta';
-
 let datos = null;
 let storageError = false;
+let modoRecuperacion = null;
+let migracionPendiente = false;
 
 function cargar() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return migrar(parsed);
-  } catch (e) {
-    // JSON corrupto: guardar copia y avisar
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        localStorage.setItem(STORAGE_CORRUPT_KEY, raw);
-      }
-    } catch (_) { /* ignorar */ }
-    return null;
+  const resultado = cargarDe(localStorage);
+
+  if (resultado.estado === 'ok') {
+    migracionPendiente = Boolean(resultado.migrado);
+    return resultado.datos;
   }
+  if (resultado.estado === 'vacio') return null;
+
+  // Corrupto, versión futura o sin espacio para la copia previa: no se toca
+  // el documento y se ofrece la pantalla de recuperación.
+  modoRecuperacion = resultado;
+  return null;
 }
 
 function guardar(nuevosDatos) {
-  if (storageError) return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nuevosDatos));
-    datos = nuevosDatos;
-  } catch (e) {
-    if (e.name === 'QuotaExceededError' || e.code === 22) {
-      storageError = true;
-      mostrarStorageWarning();
-    }
+  datos = nuevosDatos;
+  if (storageError) return false;
+
+  const resultado = guardarEn(localStorage, nuevosDatos);
+  if (resultado.ok) return true;
+
+  if (resultado.error === 'cuota') {
+    storageError = true;
+    mostrarStorageWarning();
+  } else {
+    showToast('No se pudo guardar. Descarga un respaldo ahora.');
   }
+  return false;
 }
 
 function mostrarStorageWarning() {
@@ -115,6 +125,8 @@ let editandoIngresoId = null;
 let editandoEgresoId = null;
 let editandoPendienteId = null;
 let opcionesMenuTarget = null; // { id, tipo }
+let quickTipo = 'egreso';
+let quickCategoriaId = null;
 
 // ============================================================================
 // Referencias DOM
@@ -130,18 +142,37 @@ const $$ = (sel) => document.querySelectorAll(sel);
 function init() {
   datos = cargar();
 
+  conectarImportacion();
+
+  if (modoRecuperacion) {
+    mostrarRecuperacion(modoRecuperacion);
+    return;
+  }
+
   if (!datos || !datos.configuracion || !datos.configuracion.moneda) {
     // Primer uso: mostrar onboarding
     mostrarOnboarding();
     return;
   }
 
-  // Aplicar tema
+  arrancarApp();
+}
+
+/**
+ * Deja la app lista después de cargar, crear o recuperar los datos.
+ */
+function arrancarApp() {
   aplicarTema(datos.configuracion.tema);
 
-  // Ocultar onboarding, mostrar app
   $('#onboarding').classList.add('hidden');
+  $('#recovery-screen').classList.add('hidden');
   $('#app').classList.remove('hidden');
+
+  // Persistir la migración ya validada; la copia previa ya quedó guardada.
+  if (migracionPendiente) {
+    guardar(datos);
+    migracionPendiente = false;
+  }
 
   // Auto-registro de recurrentes
   const hoy = hoyLocal();
@@ -152,7 +183,6 @@ function init() {
     mostrarRecurrentesToast(resultado.generados);
   }
 
-  // Renderizar todo
   renderizar();
   conectarEventos();
   solicitarPersistencia();
@@ -169,17 +199,117 @@ function mostrarRecordatorioRespaldo() {
   const el = document.getElementById('backup-reminder');
   if (!el || !datos) return;
 
+  const movimientos = (datos.ingresos?.length || 0) + (datos.egresos?.length || 0) +
+    (datos.pendientes?.length || 0);
+  if (movimientos === 0) {
+    el.classList.add('hidden');
+    return;
+  }
+
   let omitido = null;
   try { omitido = localStorage.getItem(RESPALDO_OMITIDO_KEY); } catch (_) { /* ignorar */ }
   if (omitido && new Date(omitido).getTime() > Date.now()) return;
 
-  const movimientos = (datos.ingresos?.length || 0) + (datos.egresos?.length || 0) +
-    (datos.pendientes?.length || 0);
-  if (movimientos === 0) return;
-
   let ultimo = null;
   try { ultimo = localStorage.getItem(RESPALDO_KEY); } catch (_) { /* ignorar */ }
   if (necesitaRespaldo(ultimo)) el.classList.remove('hidden');
+}
+
+// ============================================================================
+// Recuperación de datos
+// ============================================================================
+
+function mostrarRecuperacion(resultado) {
+  const screen = $('#recovery-screen');
+  screen.classList.remove('hidden');
+
+  const titulo = $('#recovery-title');
+  const mensaje = $('#recovery-message');
+
+  if (resultado.estado === 'futuro') {
+    titulo.textContent = 'Tus datos son de una versión más nueva';
+    mensaje.textContent = 'Clara no los abrió para no dañarlos. Actualiza la aplicación o restaura una copia anterior.';
+  } else if (resultado.estado === 'error') {
+    titulo.textContent = 'No se pudieron abrir tus datos';
+    mensaje.textContent = resultado.error || 'No hay espacio para actualizar los datos con seguridad.';
+  } else {
+    titulo.textContent = 'No se pudieron leer tus datos';
+    mensaje.textContent = 'El archivo guardado está dañado o incompleto. Restaura la última copia interna o importa un respaldo.';
+  }
+
+  const btnRestaurar = $('#recovery-restore');
+  const info = infoSnapshot(localStorage);
+  if (haySnapshot(localStorage)) {
+    btnRestaurar.classList.remove('hidden');
+    $('#recovery-snapshot-info').textContent = info
+      ? `Copia del ${new Date(info.fecha).toLocaleDateString('es')} con ${info.registros} registros.`
+      : 'Hay una copia interna disponible.';
+  } else {
+    btnRestaurar.classList.add('hidden');
+    $('#recovery-snapshot-info').textContent = '';
+  }
+
+  if (!screen.dataset.listo) {
+    conectarRecuperacion();
+    screen.dataset.listo = '1';
+  }
+
+  // Llevar el foco a la acción principal, sin saltar al botón oculto.
+  const foco = haySnapshot(localStorage) ? $('#recovery-restore') : $('#recovery-import');
+  if (foco) setTimeout(() => foco.focus(), 0);
+}
+
+function conectarRecuperacion() {
+  $('#recovery-restore').addEventListener('click', () => {
+    const resultado = restaurarSnapshot(localStorage);
+    if (!resultado.ok) {
+      showToast(resultado.error || 'No se pudo restaurar la copia.');
+      return;
+    }
+    modoRecuperacion = null;
+    datos = resultado.datos;
+    arrancarApp();
+    showToast('Copia anterior restaurada');
+  });
+
+  $('#recovery-import').addEventListener('click', () => {
+    $('#import-file').click();
+  });
+
+  $('#recovery-fresh').addEventListener('click', () => {
+    $('#recovery-fresh-confirm').classList.remove('hidden');
+  });
+  $('#recovery-fresh-no').addEventListener('click', () => {
+    $('#recovery-fresh-confirm').classList.add('hidden');
+  });
+  $('#recovery-fresh-yes').addEventListener('click', () => {
+    const locale = navigator.language || 'es-MX';
+    const moneda = locale.startsWith('en') ? 'USD' : locale.startsWith('fr') ? 'EUR' : 'MXN';
+    datos = crearDatosVacios(moneda);
+    modoRecuperacion = null;
+    guardar(datos);
+    arrancarApp();
+    showToast('Datos nuevos creados');
+  });
+}
+
+function importarEnRecuperacion(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const resultado = validarRespaldo(e.target.result);
+    if (!resultado.valido) {
+      showToast(`Error: ${resultado.error}`);
+      return;
+    }
+
+    datos = migrar(resultado.datos);
+    if (!guardar(datos)) return;
+
+    modoRecuperacion = null;
+    arrancarApp();
+    showToast('Respaldo importado');
+  };
+  reader.readAsText(file);
 }
 
 // ============================================================================
@@ -203,11 +333,8 @@ function mostrarOnboarding() {
     const moneda = monedaSelect.value;
     datos = crearDatosVacios(moneda);
     guardar(datos);
-
     onboarding.classList.add('hidden');
-    $('#app').classList.remove('hidden');
-    renderizar();
-    conectarEventos();
+    arrancarApp();
   });
 }
 
@@ -603,6 +730,28 @@ function conectarEventos() {
   $('#add-egreso-btn').addEventListener('click', () => abrirFormEgreso());
   $('#add-pendiente-btn').addEventListener('click', () => abrirFormPendiente());
 
+  // Captura rápida
+  $('#quick-add').addEventListener('click', () => abrirQuick('egreso'));
+  $('#quick-close').addEventListener('click', cerrarQuick);
+  $('#quick-sheet').addEventListener('click', (e) => {
+    if (e.target.id === 'quick-sheet') cerrarQuick();
+  });
+  $('#quick-form').addEventListener('submit', manejarQuick);
+  $('#quick-repeat').addEventListener('click', repetirUltimo);
+  $$('#quick-sheet [data-quick-tipo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      quickTipo = btn.dataset.quickTipo;
+      quickCategoriaId = null;
+      actualizarQuick();
+    });
+  });
+  $('#quick-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-quick-cat]');
+    if (!chip) return;
+    quickCategoriaId = chip.dataset.quickCat;
+    actualizarQuick();
+  });
+
   // Botones agregar desde estado vacío
   $('#ingresos-empty-add').addEventListener('click', () => abrirFormIngreso());
   $('#egresos-empty-add').addEventListener('click', () => abrirFormEgreso());
@@ -743,13 +892,8 @@ function conectarEventos() {
     });
   });
 
-  // Importar archivo
-  $('#import-file').addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    importarArchivo(file);
-    e.target.value = '';
-  });
+  // Importar archivo: el manejador se conecta una sola vez en init()
+  // para que funcione también durante la recuperación.
 
   // Recordatorio de respaldo
   $('#backup-now')?.addEventListener('click', exportarDatos);
@@ -774,7 +918,123 @@ function conectarEventos() {
       cerrarSettingsMenu();
       cerrarDialogConfirmacion();
       cerrarDialogPresupuesto();
+      cerrarQuick();
     }
+  });
+}
+
+// ============================================================================
+// Captura rápida (monto → categoría → guardar)
+// ============================================================================
+
+function abrirQuick(tipo = 'egreso') {
+  quickTipo = tipo;
+  quickCategoriaId = null;
+
+  $('#quick-monto').value = '';
+  $('#quick-nota').value = '';
+  $('#quick-sheet').classList.remove('hidden');
+  actualizarQuick();
+  $('#quick-monto').focus();
+}
+
+function cerrarQuick() {
+  $('#quick-sheet').classList.add('hidden');
+}
+
+function actualizarQuick() {
+  $$('#quick-sheet [data-quick-tipo]').forEach((btn) => {
+    const activo = btn.dataset.quickTipo === quickTipo;
+    btn.classList.toggle('active', activo);
+    btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
+  });
+
+  const categorias = quickTipo === 'ingreso' ? datos.categoriasIngresos : datos.categoriasEgresos;
+  const movimientos = quickTipo === 'ingreso' ? datos.ingresos : datos.egresos;
+  const frecuentes = categoriasFrecuentes(movimientos, categorias, 4);
+
+  if (!quickCategoriaId || !categorias.some((c) => c.id === quickCategoriaId)) {
+    quickCategoriaId = frecuentes[0]?.id || categorias[0]?.id || null;
+  }
+
+  $('#quick-chips').innerHTML = frecuentes.map((c) => `
+    <button type="button" class="chip ${c.id === quickCategoriaId ? 'active' : ''}"
+            data-quick-cat="${c.id}" aria-pressed="${c.id === quickCategoriaId}">
+      ${c.nombre}
+    </button>
+  `).join('');
+
+  const btnRepetir = $('#quick-repeat');
+  const reciente = movimientoReciente(movimientos);
+  if (reciente) {
+    const cat = categorias.find((c) => c.id === reciente.categoriaId);
+    btnRepetir.textContent = `Repetir: ${cat ? cat.nombre : 'Otros'} ${formatearMonto(reciente.monto, datos.configuracion.moneda)}`;
+    btnRepetir.dataset.repetirId = reciente.id;
+    btnRepetir.classList.remove('hidden');
+  } else {
+    btnRepetir.dataset.repetirId = '';
+    btnRepetir.classList.add('hidden');
+  }
+}
+
+function repetirUltimo() {
+  const lista = quickTipo === 'ingreso' ? datos.ingresos : datos.egresos;
+  const id = $('#quick-repeat').dataset.repetirId;
+  const movimiento = lista.find((m) => m.id === id) || movimientoReciente(lista);
+  if (!movimiento) return;
+
+  $('#quick-monto').value = (movimiento.monto / 100).toString();
+  $('#quick-nota').value = movimiento.nota || '';
+  quickCategoriaId = movimiento.categoriaId;
+  actualizarQuick();
+  $('#quick-monto').focus();
+  $('#quick-monto').select();
+}
+
+function manejarQuick(e) {
+  e.preventDefault();
+
+  const centavos = aCentavos($('#quick-monto').value);
+  if (!centavos) {
+    showToast('Ingresa un monto válido mayor a 0.');
+    $('#quick-monto').focus();
+    return;
+  }
+  if (!quickCategoriaId) {
+    showToast('Elige una categoría.');
+    return;
+  }
+
+  const nota = $('#quick-nota').value.trim();
+  const fecha = hoyLocal();
+
+  try {
+    if (quickTipo === 'ingreso') {
+      datos.ingresos.push(crearIngreso({ monto: centavos, fecha, categoriaId: quickCategoriaId, nota }));
+    } else {
+      datos.egresos.push(crearEgreso({ monto: centavos, fecha, categoriaId: quickCategoriaId, nota }));
+    }
+  } catch (err) {
+    showToast(err.message);
+    return;
+  }
+
+  const guardado = guardar(datos);
+  cerrarQuick();
+  showToast(guardado
+    ? (quickTipo === 'ingreso' ? 'Ingreso registrado' : 'Gasto registrado')
+    : 'No se pudo guardar. Exporta un respaldo ahora.');
+  renderizar();
+  mostrarRecordatorioRespaldo();
+}
+
+function conectarImportacion() {
+  $('#import-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (modoRecuperacion) importarEnRecuperacion(file);
+    else importarArchivo(file);
+    e.target.value = '';
   });
 }
 
@@ -1329,6 +1589,7 @@ function importarArchivo(file) {
 
         // Descargar respaldo primero
         exportarDatos();
+        crearSnapshot(localStorage, datos);
 
         window._confirmCallback = () => {
           datos = migrar(importado);

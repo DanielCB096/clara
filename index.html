@@ -34,6 +34,29 @@
   </div>
 
   <!-- ================================================================= -->
+  <!-- Recuperación: datos dañados o de una versión más nueva            -->
+  <!-- ================================================================= -->
+  <div id="recovery-screen" class="screen hidden">
+    <div class="onboarding-card recovery-card" role="alertdialog" aria-modal="true" aria-labelledby="recovery-title">
+      <h1 id="recovery-title">No se pudieron abrir tus datos</h1>
+      <p id="recovery-message"></p>
+      <p id="recovery-snapshot-info" class="recovery-info"></p>
+      <div class="recovery-actions">
+        <button type="button" id="recovery-restore" class="btn btn-primary">Restaurar copia anterior</button>
+        <button type="button" id="recovery-import" class="btn btn-secondary">Importar un respaldo</button>
+        <button type="button" id="recovery-fresh" class="btn btn-link">Empezar de cero</button>
+      </div>
+      <div id="recovery-fresh-confirm" class="recovery-warning hidden">
+        <p>Se crearán datos nuevos. El archivo dañado se conserva por si necesitas recuperarlo.</p>
+        <div class="dialog-actions">
+          <button type="button" id="recovery-fresh-yes" class="btn btn-danger">Sí, empezar de cero</button>
+          <button type="button" id="recovery-fresh-no" class="btn btn-secondary">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
   <!-- App principal                                                     -->
   <!-- ================================================================= -->
   <div id="app" class="hidden">
@@ -408,6 +431,43 @@
       <button class="settings-menu-item" data-action="tema" role="menuitem">Tema</button>
       <button class="settings-menu-item" data-action="exportar" role="menuitem">Exportar datos</button>
       <button class="settings-menu-item" data-action="importar" role="menuitem">Importar datos</button>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Captura rápida                                                    -->
+    <!-- ================================================================= -->
+    <button type="button" id="quick-add" class="fab" aria-label="Registrar movimiento" aria-haspopup="dialog">
+      <span aria-hidden="true">+</span>
+    </button>
+
+    <div id="quick-sheet" class="quick-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="quick-title">
+      <div class="quick-card">
+        <div class="quick-header">
+          <h2 id="quick-title">Registrar movimiento</h2>
+          <button type="button" id="quick-close" class="btn-icon" aria-label="Cerrar">✕</button>
+        </div>
+
+        <div class="quick-toggle" role="group" aria-label="Tipo de movimiento">
+          <button type="button" data-quick-tipo="egreso" class="active" aria-pressed="true">Gasto</button>
+          <button type="button" data-quick-tipo="ingreso" aria-pressed="false">Ingreso</button>
+        </div>
+
+        <form id="quick-form">
+          <label class="quick-label" for="quick-monto">Monto</label>
+          <input type="text" id="quick-monto" class="quick-amount" inputmode="decimal"
+                 placeholder="0.00" autocomplete="off" required>
+
+          <span class="quick-label" id="quick-chips-label">Categoría</span>
+          <div id="quick-chips" class="quick-chips" role="group" aria-labelledby="quick-chips-label"></div>
+
+          <label class="quick-label" for="quick-nota">Nota (opcional)</label>
+          <input type="text" id="quick-nota" class="quick-note" maxlength="100" placeholder="Ej: Gasolina">
+
+          <button type="button" id="quick-repeat" class="btn btn-link hidden"></button>
+
+          <button type="submit" class="btn btn-primary quick-save">Guardar</button>
+        </form>
+      </div>
     </div>
 
     <!-- Input oculto para importar -->

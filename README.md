@@ -11,6 +11,7 @@ el teléfono o la computadora donde se usa.
 - **Pendientes** con fecha límite y estado.
 - **Reglas recurrentes** de ingresos (semanal, quincenal o mensual).
 - **Resumen mensual**: balance, gastos por categoría y próximos pendientes.
+- **Captura rápida**: botón flotante, monto primero, categorías frecuentes y repetir el último movimiento.
 - **Exportar/importar** una copia JSON para cambiar de dispositivo.
 - Modo claro/oscuro, interfaz en español y funcionamiento sin red.
 
@@ -25,10 +26,12 @@ Clara es para el bolsillo del dueño, **no** para la operación del negocio:
 
 ## Privacidad y datos
 
-- Una sola copia local en `localStorage`.
+- Una sola copia local en `localStorage`, con escritura verificada y una copia interna antes de cada migración.
+- Si el documento se daña, Clara no lo sobrescribe: ofrece restaurar la copia interna o importar un respaldo.
+- Si el documento viene de una versión más nueva, no se abre para no degradarlo.
 - Sin cuentas, analítica, CDNs ni peticiones de datos.
 - Si se borra el almacenamiento del navegador o se cambia de teléfono sin exportar, los datos se pierden.
-- **Exporta una copia con frecuencia**; el archivo JSON es la única recuperación.
+- **Exporta una copia con frecuencia**; el archivo JSON es la réplica fuera del dispositivo.
 
 ## Desarrollo local
 
@@ -66,11 +69,12 @@ teléfono.
 - `index.html`: interfaz accesible.
 - `styles.css`: diseño móvil primero y temas.
 - `app.js`: estado, renderizado e interacciones.
-- `core.js`: lógica de finanzas, migraciones y respaldo.
+- `core.js`: lógica de finanzas, migraciones y validación.
+- `storage.js`: escritura verificada, copia previa y recuperación.
 - `sw.js`: caché offline.
 - `offline.html`: respaldo si aún no hay caché.
 - `manifest.webmanifest`: instalación y metadatos PWA.
-- `tests/`: 62 pruebas de la lógica principal.
+- `tests/`: 79 pruebas de la lógica, el almacenamiento y la recuperación.
 
 ## Roadmap
 
@@ -86,5 +90,5 @@ Las mejoras de la versión 1.2 y su criterio de éxito están en
 
 ## Estado
 
-Versión **1.1.0**. Incluye recordatorio de respaldo y persistencia de almacenamiento. Producto independiente del catálogo SistemaMaestro; no forma
+Versión **1.2.0**. Incluye captura rápida y red de seguridad de datos. Producto independiente del catálogo SistemaMaestro; no forma
 parte del núcleo de POSale ni de Centro Fit.

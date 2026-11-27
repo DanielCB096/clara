@@ -194,11 +194,17 @@ export function idOtros(tipo) {
 }
 
 /**
+ * Versión del esquema que entiende esta build. Si los datos guardados traen
+ * una versión mayor, la app no debe abrirlos: los deja intactos y avisa.
+ */
+export const VERSION_ESQUEMA = 1;
+
+/**
  * Crea la estructura inicial de datos vacíos.
  */
 export function crearDatosVacios(moneda = 'MXN') {
   return {
-    version: 1,
+    version: VERSION_ESQUEMA,
     configuracion: { moneda, tema: 'auto', locale: 'es-MX' },
     categoriasIngresos: CATEGORIAS_INGRESOS_DEFAULT.map((c) => ({ ...c })),
     categoriasEgresos: CATEGORIAS_EGRESOS_DEFAULT.map((c) => ({ ...c })),
@@ -221,7 +227,7 @@ export function migrar(datos) {
 
   // Asegurar estructura base
   const migrado = {
-    version: 1,
+    version: VERSION_ESQUEMA,
     configuracion: datos.configuracion || { moneda: 'MXN', tema: 'auto', locale: 'es-MX' },
     categoriasIngresos: Array.isArray(datos.categoriasIngresos) ? datos.categoriasIngresos : CATEGORIAS_INGRESOS_DEFAULT.map((c) => ({ ...c })),
     categoriasEgresos: Array.isArray(datos.categoriasEgresos) ? datos.categoriasEgresos : CATEGORIAS_EGRESOS_DEFAULT.map((c) => ({ ...c })),
@@ -972,4 +978,109 @@ export function necesitaRespaldo(ultimoISO, ahora = new Date(), dias = 14) {
   const ultimo = new Date(ultimoISO);
   if (Number.isNaN(ultimo.getTime())) return true;
   return (ahora.getTime() - ultimo.getTime()) >= dias * 24 * 60 * 60 * 1000;
+}
+
+// ---------------------------------------------------------------------------
+// Integridad de los datos guardados
+// ---------------------------------------------------------------------------
+
+/**
+ * Indica si el documento viene de una versión más nueva que esta build.
+ */
+export function esVersionFutura(datos) {
+  return Boolean(datos) && typeof datos.version === 'number' && datos.version > VERSION_ESQUEMA;
+}
+
+/**
+ * Valida el documento vivo (no un archivo importado): exige configuración y
+ * colecciones con la forma esperada. Devuelve { valido, error }.
+ */
+export function validarDatosGuardados(datos) {
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) {
+    return { valido: false, error: 'El documento no tiene la estructura esperada.' };
+  }
+  if (!Number.isInteger(datos.version) || datos.version < 0) {
+    return { valido: false, error: 'El documento no tiene una versión válida.' };
+  }
+  if (!datos.configuracion || typeof datos.configuracion !== 'object' || Array.isArray(datos.configuracion)) {
+    return { valido: false, error: 'Falta la configuración del documento.' };
+  }
+  if (typeof datos.configuracion.moneda !== 'string' || !datos.configuracion.moneda) {
+    return { valido: false, error: 'Falta la moneda del documento.' };
+  }
+  if (datos.presupuestos !== undefined && (
+    !datos.presupuestos || typeof datos.presupuestos !== 'object' || Array.isArray(datos.presupuestos)
+  )) {
+    return { valido: false, error: 'Los presupuestos deben ser un objeto.' };
+  }
+
+  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes'];
+  for (const campo of camposArray) {
+    if (!Array.isArray(datos[campo])) {
+      return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
+    }
+  }
+
+  const fechaPattern = /^\d{4}-\d{2}-\d{2}$/;
+  for (const ingreso of datos.ingresos) {
+    if (typeof ingreso.monto !== 'number' || ingreso.monto <= 0 || !Number.isInteger(ingreso.monto)) {
+      return { valido: false, error: 'Un ingreso tiene un monto inválido.' };
+    }
+    if (ingreso.fecha && !fechaPattern.test(ingreso.fecha)) {
+      return { valido: false, error: 'Un ingreso tiene una fecha inválida.' };
+    }
+  }
+  for (const egreso of datos.egresos) {
+    if (typeof egreso.monto !== 'number' || egreso.monto <= 0 || !Number.isInteger(egreso.monto)) {
+      return { valido: false, error: 'Un egreso tiene un monto inválido.' };
+    }
+    if (egreso.fecha && !fechaPattern.test(egreso.fecha)) {
+      return { valido: false, error: 'Un egreso tiene una fecha inválida.' };
+    }
+  }
+
+  return { valido: true };
+}
+
+/**
+ * Cuenta los registros de un documento, para mostrar un resumen del respaldo.
+ */
+export function contarRegistros(datos) {
+  if (!datos) return { ingresos: 0, egresos: 0, pendientes: 0, reglas: 0, total: 0 };
+  const ingresos = datos.ingresos?.length || 0;
+  const egresos = datos.egresos?.length || 0;
+  const pendientes = datos.pendientes?.length || 0;
+  const reglas = datos.reglasRecurrentes?.length || 0;
+  return { ingresos, egresos, pendientes, reglas, total: ingresos + egresos + pendientes };
+}
+
+/**
+ * Devuelve hasta `limite` categorías ordenadas por uso, completando con las
+ * predeterminadas cuando todavía no hay historial.
+ */
+export function categoriasFrecuentes(movimientos, categorias, limite = 4) {
+  const conteo = new Map();
+  for (const mov of movimientos || []) {
+    if (!mov || !mov.categoriaId) continue;
+    conteo.set(mov.categoriaId, (conteo.get(mov.categoriaId) || 0) + 1);
+  }
+
+  const usadas = categorias
+    .filter((c) => conteo.has(c.id))
+    .sort((a, b) => conteo.get(b.id) - conteo.get(a.id));
+  const resto = categorias.filter((c) => !conteo.has(c.id));
+
+  return [...usadas, ...resto].slice(0, limite);
+}
+
+/**
+ * Movimiento más reciente de una lista, por fecha y luego por creación.
+ */
+export function movimientoReciente(movimientos) {
+  if (!Array.isArray(movimientos) || movimientos.length === 0) return null;
+  return [...movimientos].sort((a, b) => {
+    const porFecha = compararFechas(b.fecha || '', a.fecha || '');
+    if (porFecha !== 0) return porFecha;
+    return (b.actualizadoEn || '').localeCompare(a.actualizadoEn || '');
+  })[0] || null;
 }

@@ -301,3 +301,14 @@ La app se considera terminada cuando:
 - Fuera del ciclo: IndexedDB (solo medir), cifrado AES-GCM, flujo a 30 días, paywall y reportes avanzados.
 - El demo de bienvenida vive solo en memoria; nunca se persiste ni se exporta.
 - El checksum y la validación de respaldos son internos; la interfaz usa lenguaje llano.
+
+---
+
+## 21. Red de seguridad de datos y captura rápida (1.2.0)
+
+- `storage.js` centraliza el acceso a `localStorage`: escribe en `clara:datos:next`, relee, valida y solo entonces promueve a `clara:datos`.
+- Antes de cada migración se guarda `clara:snapshot` con metadatos (fecha, versión, registros). Si no se puede guardar, la migración no corre.
+- Un documento ilegible o inválido se conserva en `clara:datos:corrupto`; uno de versión futura, en `clara:datos:futuro`. Nunca se sobrescribe en silencio.
+- La pantalla de recuperación ofrece restaurar la copia interna, importar un respaldo o empezar de cero (con confirmación).
+- La captura rápida usa un botón flotante, monto primero, cuatro categorías ordenadas por uso y “repetir” el último movimiento. La fecha es hoy.
+- El demo de bienvenida del roadmap sigue pendiente; se hará efímero, nunca persistido.

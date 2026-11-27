@@ -78,8 +78,8 @@ Si falla uno de los cuatro, el ciclo siguiente se dedica a eso y no a funciones 
 
 ## Estado
 
-- [ ] 1. Red de seguridad
-- [ ] 2. Captura en 3 toques
+- [x] 1. Red de seguridad (1.2.0)
+- [x] 2. Captura en 3 toques (1.2.0)
 - [ ] 3. Respaldo verificable y Web Share
 - [ ] 4. Bienvenida con demo efímero y lenguaje cotidiano
 - [ ] 5. Cierre semanal

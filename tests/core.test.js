@@ -32,6 +32,8 @@ import {
   calcularOcurrencias,
   generarRecurrentesPendientes,
   necesitaRespaldo,
+  categoriasFrecuentes,
+  movimientoReciente,
   proximasOcurrencias,
   nombreCategoriaDuplicado,
   eliminarCategoria,
@@ -760,4 +762,31 @@ test('necesitaRespaldo: sin fecha o con 14 días', () => {
   assert.equal(necesitaRespaldo(null, new Date('2026-11-27T12:00:00Z')), true);
   assert.equal(necesitaRespaldo('2026-11-20T12:00:00Z', new Date('2026-11-27T12:00:00Z')), false);
   assert.equal(necesitaRespaldo('2026-11-01T12:00:00Z', new Date('2026-11-27T12:00:00Z')), true);
+});
+
+test('categoriasFrecuentes: ordena por uso y completa con el resto', () => {
+  const cats = [
+    { id: 'a', nombre: 'A' },
+    { id: 'b', nombre: 'B' },
+    { id: 'c', nombre: 'C' },
+    { id: 'd', nombre: 'D' },
+    { id: 'e', nombre: 'E' },
+  ];
+  const movs = [
+    { categoriaId: 'c' }, { categoriaId: 'c' }, { categoriaId: 'c' },
+    { categoriaId: 'a' }, { categoriaId: 'a' },
+    { categoriaId: 'b' },
+  ];
+  assert.deepEqual(categoriasFrecuentes(movs, cats, 4).map((x) => x.id), ['c', 'a', 'b', 'd']);
+  assert.deepEqual(categoriasFrecuentes([], cats, 2).map((x) => x.id), ['a', 'b']);
+});
+
+test('movimientoReciente: fecha y desempate por actualización', () => {
+  const movs = [
+    { id: '1', fecha: '2026-11-10', actualizadoEn: '2026-11-10T10:00:00.000Z' },
+    { id: '2', fecha: '2026-11-12', actualizadoEn: '2026-11-12T09:00:00.000Z' },
+    { id: '3', fecha: '2026-11-12', actualizadoEn: '2026-11-12T18:00:00.000Z' },
+  ];
+  assert.equal(movimientoReciente(movs).id, '3');
+  assert.equal(movimientoReciente([]), null);
 });
