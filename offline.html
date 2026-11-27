@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#6757d9" />
-    <title>Clara · Sin conexión</title>
+    <meta name="theme-color" content="#2e7d32" />
+    <title>Clara — Sin conexión</title>
     <style>
       :root {
         color-scheme: light dark;
         font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        background: #f5f3ee;
-        color: #22202b;
+        background: #f5f5f5;
+        color: #212121;
       }
       * { box-sizing: border-box; }
       body {
@@ -20,56 +20,59 @@
         margin: 0;
         padding: 24px;
         place-items: center;
-        background: radial-gradient(circle at 50% 0%, #e9e4ff, transparent 26rem), #f5f3ee;
+        background: radial-gradient(circle at 50% 0%, #e8f5e9, transparent 26rem), #f5f5f5;
       }
       main {
         width: min(100%, 420px);
         padding: 30px 24px;
-        border: 1px solid #e5e0d8;
+        border: 1px solid #e0e0e0;
         border-radius: 24px;
-        background: #fffdf9;
-        box-shadow: 0 18px 50px rgba(44, 35, 70, .1);
+        background: #ffffff;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, .1);
         text-align: center;
       }
       .mark {
         display: grid;
-        width: 54px;
-        height: 54px;
+        width: 58px;
+        height: 58px;
         margin: 0 auto 18px;
         place-items: center;
-        border-radius: 17px;
-        background: #6757d9;
-        color: white;
-        font-size: 1.5rem;
-        font-weight: 800;
+        border-radius: 18px;
+        background: linear-gradient(135deg, #43a047, #1b5e20);
       }
-      h1 { margin: 0; font-size: 1.45rem; letter-spacing: -.04em; }
-      p { margin: 10px 0 20px; color: #736e7c; font-size: .9rem; line-height: 1.55; }
+      .mark svg { display: block; width: 34px; height: 34px; }
+      h1 { margin: 0; font-size: 1.45rem; letter-spacing: -.02em; }
+      p { margin: 10px 0 20px; color: #757575; font-size: .95rem; line-height: 1.55; }
       a {
         display: inline-flex;
         min-height: 46px;
         align-items: center;
         padding: 0 18px;
-        border-radius: 13px;
-        background: #6757d9;
+        border-radius: 12px;
+        background: #2e7d32;
         color: white;
-        font-size: .85rem;
-        font-weight: 750;
+        font-size: .9rem;
+        font-weight: 650;
         text-decoration: none;
       }
       @media (prefers-color-scheme: dark) {
-        :root, body { background: #121118; color: #f4f1f8; }
-        main { border-color: #302e3a; background: #1d1c25; box-shadow: 0 18px 50px rgba(0, 0, 0, .3); }
-        p { color: #aaa4b3; }
-        a { background: #9c8cf3; color: #171421; }
+        :root, body { background: #121212; color: #f5f5f5; }
+        main { border-color: #333; background: #1e1e1e; box-shadow: 0 18px 50px rgba(0, 0, 0, .3); }
+        p { color: #b0b0b0; }
+        a { background: #4caf50; color: #0f1a10; }
       }
     </style>
   </head>
   <body>
     <main>
-      <div class="mark" aria-hidden="true">✓</div>
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+          <path d="M120 350 L210 260 L280 300 L392 174" fill="none" stroke="#ffffff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="392" cy="174" r="34" fill="#f4c76b"/>
+        </svg>
+      </div>
       <h1>No se pudo abrir Clara</h1>
-      <p>La copia sin conexión todavía no está preparada. Vuelve a abrir la aplicación con conexión una vez y después podrás usarla sin internet.</p>
+      <p>La copia sin conexión todavía no está lista. Abre Clara una vez con internet y después funcionará sin red.</p>
       <a href="./">Volver a Clara</a>
     </main>
   </body>

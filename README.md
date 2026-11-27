@@ -103,5 +103,5 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **1.5.0**. Incluye captura rápida, red de seguridad de datos, respaldos verificables, modo ejemplo, cierre semanal y funcionamiento sin conexión. Producto independiente del catálogo SistemaMaestro; no forma
+Versión **1.5.1**. Incluye captura rápida, red de seguridad de datos, respaldos verificables, modo ejemplo, cierre semanal y funcionamiento sin conexión. Producto independiente del catálogo SistemaMaestro; no forma
 parte del núcleo de POSale ni de Centro Fit.
