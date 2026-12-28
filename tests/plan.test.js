@@ -424,6 +424,23 @@ test('fusionarDocumentos3: el id de la copia de conflicto no depende del orden d
   assert.equal(otra.egresos.filter((e) => e.conflicto).length, 1);
 });
 
+test('fusionarDocumentos3: una edición local hecha mientras se subía no se pierde (base = foto inicial)', () => {
+  const alInicio = crearDatosVacios();
+  const subido = JSON.parse(JSON.stringify(alInicio));
+  subido.egresos = [egreso('e-remoto', 2000, '2027-01-06T10:00:00Z')];
+  // Mientras la red respondía, la persona capturó otro gasto en este teléfono.
+  const localActual = JSON.parse(JSON.stringify(alInicio));
+  localActual.egresos = [egreso('e-local', 1500, '2027-01-06T10:00:05Z')];
+
+  const fusionLocal = fusionarDocumentos3(localActual, subido, alInicio);
+  assert.deepEqual(fusionLocal.egresos.map((e) => e.id).sort(), ['e-local', 'e-remoto']);
+
+  // La siguiente pasada sube el gasto local sin duplicar el remoto.
+  const siguiente = fusionarDocumentos3(fusionLocal, subido, subido);
+  assert.deepEqual(siguiente.egresos.map((e) => e.id).sort(), ['e-local', 'e-remoto']);
+  assert.equal(documentosIguales(fusionLocal, siguiente), true);
+});
+
 test('migrar v2 → v3: agrega plan, medidas, viaje y eliminados sin perder datos', () => {
   const v2 = crearDatosVacios();
   delete v2.plan; delete v2.medidas; delete v2.viaje; delete v2.eliminados;

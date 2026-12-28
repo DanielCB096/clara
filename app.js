@@ -308,6 +308,16 @@ function aplicarDocumentoNube(fusion) {
 function adoptarNubePendiente() {
   const remoto = nubeRemotoPendiente;
   if (!remoto || !remoto.documento) return;
+  // Si mientras tanto se capturaron datos en este teléfono, no se reemplazan:
+  // se sincroniza normal (fusión de tres vías) para no perder nada.
+  if (!datosVaciosParaNube(datos)) {
+    nubeDecision = null;
+    nubeRemotoPendiente = null;
+    nubeEstado = 'sincronizando';
+    actualizarUiNube();
+    sincronizarNube({ avisar: true });
+    return;
+  }
   const fusion = migrar(remoto.documento);
   aplicandoNube = true;
   try {
@@ -391,12 +401,15 @@ async function sincronizarNube(opciones = {}) {
     }
 
     // Fusión de tres vías con reintentos si otro teléfono escribe a la vez.
+    // Se guarda una foto del documento local al empezar: si la persona edita
+    // mientras la red responde, esos cambios no se pisan al aplicar el resultado.
+    const datosAlInicio = JSON.parse(JSON.stringify(datos));
     let fusionFinal = null;
     let selloFinal = '';
     const intentosMax = 3;
 
     for (let intento = 0; intento < intentosMax; intento++) {
-      const fusion = fusionarDocumentos3(datos, remoto.documento, nubeBase);
+      const fusion = fusionarDocumentos3(datosAlInicio, remoto.documento, nubeBase);
       const remotoNorm = migrar(remoto.documento);
       if (documentosIguales(fusion, remotoNorm)) {
         fusionFinal = fusion;
@@ -429,9 +442,16 @@ async function sincronizarNube(opciones = {}) {
       return false;
     }
 
-    const conflictosAntes = JSON.stringify(datos).includes('-conflicto-');
-    aplicarDocumentoNube(fusionFinal);
-    const hayConflictos = JSON.stringify(fusionFinal).includes('-conflicto-');
+    // Si hubo ediciones locales mientras se sincronizaba, se fusionan contra lo
+    // que quedó en la nube tomando la foto inicial como base (no se pierden).
+    let fusionLocal = fusionFinal;
+    if (!documentosIguales(datos, datosAlInicio)) {
+      fusionLocal = fusionarDocumentos3(datos, fusionFinal, datosAlInicio);
+    }
+    const conflictosAntes = JSON.stringify(datosAlInicio).includes('-conflicto-');
+    aplicarDocumentoNube(fusionLocal);
+    const hayConflictos = JSON.stringify(fusionLocal).includes('-conflicto-');
+    const quedanCambiosLocales = !documentosIguales(fusionLocal, fusionFinal);
 
     nubeUltimoSync = selloFinal;
     nubeEstado = 'sincronizado';
@@ -440,6 +460,9 @@ async function sincronizarNube(opciones = {}) {
     nubeDecision = null;
     nubeRemotoPendiente = null;
     actualizarUiNube();
+
+    // Lo que se capturó durante la subida se sube en la siguiente pasada.
+    if (quedanCambiosLocales) programarSincronizacion();
 
     if (opciones.avisar) {
       showToast(hayConflictos && !conflictosAntes
@@ -2181,7 +2204,10 @@ function conectarEventos() {
   $('#cuenta-sync').addEventListener('click', () => sincronizarNube({ avisar: true }));
   $('#cuenta-logout').addEventListener('click', cerrarSesionNubeApp);
   $('#cuenta-adoptar').addEventListener('click', adoptarNubePendiente);
-  $('#cuenta-decision-cancel').addEventListener('click', cerrarDialogCuenta);
+  $('#cuenta-decision-cancel').addEventListener('click', () => {
+    cerrarDialogCuenta();
+    showToast('Seguirás en modo local. Puedes usar los datos de la nube cuando quieras desde Cuenta y sincronización.');
+  });
   $('#cuenta-decision-logout').addEventListener('click', cerrarSesionNubeApp);
   $('#cuenta-dialog').addEventListener('click', (e) => {
     if (e.target.id === 'cuenta-dialog') cerrarDialogCuenta();

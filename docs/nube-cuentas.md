@@ -8,6 +8,27 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 > Mientras no haya `cloud-config.json` con una URL y una clave válidas, Clara
 > sigue funcionando 100 % local como hasta ahora. La nube es opcional.
 
+## Estado actual (28-dic-2026)
+
+- **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
+  en Netlify, subido como archivos estáticos; el repo de GitHub se puede
+  conectar después si quieres despliegue automático en cada push).
+- **Supabase:** proyecto `clara` (`https://kvrvkhequpiznsokkihy.supabase.co`),
+  esquema `supabase/schema.sql` aplicado, registro público desactivado, dos
+  cuentas creadas y agregadas a `clara_miembros`.
+- **Datos iniciales en la nube:** `semilla/plan-2027.json` (Plan 2027, 19
+  presupuestos, 10 reglas, Fondo Japón, 18 puntos del checklist y 6 pendientes).
+  Al iniciar sesión en un teléfono nuevo, elige **Usar los datos de la nube**.
+- **Contraseñas de las dos cuentas:** están en
+  `C:\Users\anxoD\.config\opencode\clara-cuentas.txt` (solo en esta computadora;
+  no se suben al repo). Cámbialas si quieres desde Supabase → Authentication →
+  Users.
+- **Para actualizar la app:** si Netlify no está conectado a GitHub, genera de
+  nuevo el paquete estático y súbelo en Netlify → proyecto `clara-pareja` →
+  Deploys → arrastrar/soltar (o conecta el repo `DanielCB096/clara`, rama
+  `main`, publish `.`). Para no depender de nada de esto, el modo local y los
+  respaldos JSON siguen funcionando igual.
+
 ## Arquitectura (en una frase)
 
 - **Netlify** sirve los archivos estáticos de Clara (HTTPS, PWA instalable).
@@ -174,6 +195,10 @@ Diseño revisado con las IAs (ver `docs/consulta-ias-nube-2026-12-28.md`):
 - **Dispositivo nuevo:** si el local está vacío y la nube tiene datos, la app
   **no adopta nada sola**: muestra «Usar los datos de la nube» / «Ahora no» en
   Cuenta y sincronización.
+- **Ediciones durante una sincronización:** se toma una foto del documento
+  local al empezar; si la persona captura algo mientras la red responde, al
+  terminar se fusiona contra esa foto (no se pisa) y se programa otra pasada
+  para subirlo.
 - **Sesión:** refresh automático; si el servidor responde 401/403 se pausa la
   sincronización automática y se pide volver a iniciar sesión **sin borrar los
   datos locales**. Los errores de red o JSON inválido tampoco tocan lo local.

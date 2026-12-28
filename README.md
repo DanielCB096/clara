@@ -186,10 +186,13 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.1.1** (edición pareja, esquema v3). Incluye lo de 2.0.0 más la
+Versión **2.1.2** (edición pareja, esquema v3), publicada en
+<https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje) y la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
 `docs/nube-cuentas.md`). La 2.1.1 corrige la comparación de documentos para que
 el orden de llaves que devuelve Postgres/jsonb no provoque subidas ni
-duplicados de conflicto. Producto independiente del catálogo SistemaMaestro; no
-forma parte del núcleo de POSale ni de Centro Fit.
+duplicados de conflicto; la 2.1.2 evita perder una captura hecha mientras la
+sincronización estaba en curso (se fusiona contra la foto inicial y se reintenta).
+Producto independiente del catálogo SistemaMaestro; no forma parte del núcleo
+de POSale ni de Centro Fit.
