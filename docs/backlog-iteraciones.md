@@ -110,8 +110,10 @@ categoría vinculada**.
 
 - **Sincronización en tiempo real:** sincroniza al abrir, guardar, enfocar y
   cada 25 s; valorar Supabase Realtime después.
-- **Despliegue automático desde GitHub:** en curso; falta confirmar la
-  verificación (sudo) de GitHub para instalar la app de Netlify en el repo
-  `DanielCB096/clara` y enlazarlo al proyecto `clara-pareja`.
+- **Despliegue automático desde GitHub:** ✅ hecho el 28-dic-2026. El proyecto
+  `clara-pareja` quedó enlazado al repo `DanielCB096/clara` (rama `main`,
+  publish `.`); cada push a `main` publica automáticamente (deploy inicial
+  verificado con `main@00e6ab6`). Los cambios en `plan-2027` se integran a
+  `main` con fast-forward para que salgan a producción.
 - **Compactación de tombstones:** no purgar en el piloto; hacerlo solo cuando
   ambos dispositivos hayan confirmado versiones posteriores.

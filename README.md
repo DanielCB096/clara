@@ -240,7 +240,10 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 ## Estado
 
 Versión **2.6.0** (edición pareja, esquema v5), publicada en
-<https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
+<https://clara-pareja.netlify.app> con Supabase. El proyecto de Netlify está
+enlazado al repositorio de GitHub `DanielCB096/clara` (rama `main`, publish
+`.`): cada push a `main` publica automáticamente (y los cambios de la rama
+`plan-2027` se integran a `main` con fast-forward). Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
 `docs/nube-cuentas.md`) y **abonar / retirar directo en cada fondo** con

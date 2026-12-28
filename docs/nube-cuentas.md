@@ -11,8 +11,8 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 ## Estado actual (28-dic-2026)
 
 - **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
-  en Netlify, subido como archivos estáticos; el repo de GitHub se puede
-  conectar después si quieres despliegue automático en cada push). Versión
+  en Netlify, **enlazado al repo `DanielCB096/clara`**, rama `main`, publish
+  `.`: cada push a `main` publica automáticamente). Versión
   actual **2.6.0** (esquema v5 con `fondoMovimientos[]` y
   `cotizacionesVuelo[]` para las cotizaciones de vuelos con captura; nombres
   visibles Dani 🐥 y Pris ❤️; sin menciones al respaldo personal de $50,000 en
@@ -39,11 +39,12 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
   `C:\Users\anxoD\.config\opencode\clara-cuentas.txt` (solo en esta computadora;
   no se suben al repo). Cámbialas si quieres desde Supabase → Authentication →
   Users.
-- **Para actualizar la app:** si Netlify no está conectado a GitHub, genera de
-  nuevo el paquete estático y súbelo en Netlify → proyecto `clara-pareja` →
-  Deploys → arrastrar/soltar (o conecta el repo `DanielCB096/clara`, rama
-  `main`, publish `.`). Para no depender de nada de esto, el modo local y los
-  respaldos JSON siguen funcionando igual.
+- **Para actualizar la app:** hacer commit y push a `main` del repo
+  `DanielCB096/clara`; Netlify publica solo en unos segundos (Deploys →
+  “Deployed from the Netlify app”). Si se trabaja en `plan-2027`, integrar a
+  `main` con fast-forward. Como respaldo, también se puede subir un paquete
+  estático a mano en Deploys → arrastrar/soltar. El modo local y los respaldos
+  JSON siguen funcionando igual.
 
 ## Arquitectura (en una frase)
 
