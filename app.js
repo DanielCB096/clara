@@ -45,7 +45,8 @@ import {
   // Pareja, fondos, CSV, plan, salud y viaje
   resumenPorPersona,
   crearFondo,
-  crearMovimientoFondo,
+  crearAbonoFondo,
+  crearRetiroFondo,
   calcularFondos,
   generarCSV,
   resumenPlan,
@@ -1174,6 +1175,7 @@ function renderizarIngresos(moneda) {
           <div class="entry-item-details">
             <span class="entry-item-category" style="background-color:${escaparHTML(catColor)}22;color:${escaparHTML(catColor)}">${escaparHTML(catNombre)}</span>
             <span class="entry-item-persona persona-${persona}">${etiquetaPersona(persona)}</span>
+            ${ing.fondoMovimientoId ? '<span class="entry-item-fondo">Fondo</span>' : ''}
             ${ing.nota ? `<span class="entry-item-note">${escaparHTML(ing.nota)}</span>` : ''}
             <span class="entry-item-date">${formatearFecha(ing.fecha)}</span>
           </div>
@@ -1231,6 +1233,7 @@ function renderizarEgresos(moneda) {
           <div class="entry-item-details">
             <span class="entry-item-category" style="background-color:${escaparHTML(catColor)}22;color:${escaparHTML(catColor)}">${escaparHTML(catNombre)}</span>
             <span class="entry-item-persona persona-${persona}">${etiquetaPersona(persona)}</span>
+            ${egr.fondoMovimientoId ? '<span class="entry-item-fondo">Fondo</span>' : ''}
             ${egr.nota ? `<span class="entry-item-note">${escaparHTML(egr.nota)}</span>` : ''}
             <span class="entry-item-date">${formatearFecha(egr.fecha)}</span>
           </div>
@@ -1316,7 +1319,7 @@ function tarjetaFondo(f, moneda, compacta = false) {
   const idSeguro = escaparHTML(f.id);
   const sinSaldo = f.actual <= 0;
   const desglose = (f.abonos || f.retiros)
-    ? `Aportes directos ${formatearMonto(f.abonos || 0, moneda)} · Retiros ${formatearMonto(f.retiros || 0, moneda)}`
+    ? `Abonos ${formatearMonto(f.abonos || 0, moneda)} · Retiros ${formatearMonto(f.retiros || 0, moneda)}`
     : '';
 
   const botonesMov = `
@@ -1490,11 +1493,14 @@ function confirmarEliminarFondo(id) {
   if (!fondo) return;
 
   $('#confirm-title').textContent = '¿Eliminar el fondo?';
-  $('#confirm-message').textContent = `Se eliminará «${fondo.nombre}» y su historial de abonos/retiros. Los egresos y la categoría se conservan.`;
+  $('#confirm-message').textContent = `Se eliminará «${fondo.nombre}» y su historial de abonos/retiros, junto con los egresos o ingresos que generaron. La categoría y los demás movimientos se conservan.`;
   $('#confirm-dialog').classList.remove('hidden');
   window._confirmCallback = () => {
     const movs = (datos.fondoMovimientos || []).filter((m) => m.fondoId === id);
-    for (const m of movs) registrarEliminado('fondoMovimiento', m.id);
+    for (const m of movs) {
+      eliminarVinculadosDeMovimiento(m);
+      registrarEliminado('fondoMovimiento', m.id);
+    }
     datos.fondoMovimientos = (datos.fondoMovimientos || []).filter((m) => m.fondoId !== id);
     datos.fondos = (datos.fondos || []).filter((f) => f.id !== id);
     registrarEliminado('fondo', id);
@@ -1503,6 +1509,25 @@ function confirmarEliminarFondo(id) {
     renderizar();
     showToast('Fondo eliminado');
   };
+}
+
+/**
+ * Quita de las listas el egreso o ingreso vinculado a un movimiento de fondo
+ * (sin guardar ni renderizar; quien llama decide). Devuelve cuántos quitó.
+ */
+function eliminarVinculadosDeMovimiento(mov) {
+  let quitados = 0;
+  if (mov.egresoId && (datos.egresos || []).some((e) => e.id === mov.egresoId)) {
+    datos.egresos = datos.egresos.filter((e) => e.id !== mov.egresoId);
+    registrarEliminado('egreso', mov.egresoId);
+    quitados++;
+  }
+  if (mov.ingresoId && (datos.ingresos || []).some((i) => i.id === mov.ingresoId)) {
+    datos.ingresos = datos.ingresos.filter((i) => i.id !== mov.ingresoId);
+    registrarEliminado('ingreso', mov.ingresoId);
+    quitados++;
+  }
+  return quitados;
 }
 
 // ---------------------------------------------------------------------------
@@ -1545,8 +1570,12 @@ function abrirDialogFondoMov(fondoId, tipo) {
   const esRetiro = tipo === 'retiro';
   fondoMovActual = { fondoId, tipo: esRetiro ? 'retiro' : 'abono' };
   const moneda = datos.configuracion.moneda;
+  const cat = datos.categoriasEgresos.find((c) => c.id === fondo.categoriaId);
+  const catNombre = cat ? cat.nombre : 'la categoría del fondo';
   $('#fondo-mov-title').textContent = esRetiro ? `Retirar de ${fondo.nombre}` : `Abonar a ${fondo.nombre}`;
-  $('#fondo-mov-resumen').textContent = `Saldo actual: ${formatearMonto(fondo.actual, moneda)}. ${esRetiro ? 'El retiro reduce el saldo del fondo.' : 'El abono aumenta el saldo del fondo.'} No se registra como ingreso ni egreso: tu presupuesto mensual no cambia.`;
+  $('#fondo-mov-resumen').textContent = esRetiro
+    ? `Saldo actual: ${formatearMonto(fondo.actual, moneda)}. El retiro se registra como ingreso en «Retiro de fondos» y reduce el saldo del fondo; así se ve en Inicio y en tu presupuesto.`
+    : `Saldo actual: ${formatearMonto(fondo.actual, moneda)}. El abono se registra como egreso en «${catNombre}» y aumenta el saldo del fondo; así se ve en Inicio y en tu presupuesto.`;
   $('#fondo-mov-monto').value = '';
   $('#fondo-mov-fecha').value = hoyLocal();
   $('#fondo-mov-fecha').max = hoyLocal();
@@ -1593,10 +1622,26 @@ function manejarFormFondoMov(e) {
     return;
   }
 
+  const notaFinal = nota || (tipo === 'retiro' ? `Retiro de ${fondo.nombre}` : `Aporte a ${fondo.nombre}`);
+
   try {
-    const mov = crearMovimientoFondo({ fondoId, tipo, monto: centavos, fecha, persona, nota });
-    datos.fondoMovimientos = datos.fondoMovimientos || [];
-    datos.fondoMovimientos.push(mov);
+    if (tipo === 'retiro') {
+      const { movimiento, ingreso } = crearRetiroFondo(datos, {
+        fondoId, monto: centavos, fecha, persona, nota: notaFinal,
+      });
+      datos.fondoMovimientos = datos.fondoMovimientos || [];
+      datos.fondoMovimientos.push(movimiento);
+      datos.ingresos = datos.ingresos || [];
+      datos.ingresos.push(ingreso);
+    } else {
+      const { movimiento, egreso } = crearAbonoFondo(datos, {
+        fondoId, monto: centavos, fecha, persona, nota: notaFinal,
+      });
+      datos.fondoMovimientos = datos.fondoMovimientos || [];
+      datos.fondoMovimientos.push(movimiento);
+      datos.egresos = datos.egresos || [];
+      datos.egresos.push(egreso);
+    }
   } catch (err) {
     error(err.message);
     return;
@@ -1624,7 +1669,7 @@ function abrirDialogHistorialFondo(fondoId) {
   });
 
   $('#fondo-hist-title').textContent = `Historial · ${fondo.nombre}`;
-  let resumen = `Saldo actual: ${formatearMonto(fondo.actual, moneda)} · egresos en «${catNombre}»: ${formatearMonto(fondo.aportado, moneda)} · abonos directos: ${formatearMonto(fondo.abonos, moneda)} · retiros: ${formatearMonto(fondo.retiros, moneda)}.`;
+  let resumen = `Saldo actual: ${formatearMonto(fondo.actual, moneda)} · abonos: ${formatearMonto(fondo.abonos, moneda)} · retiros: ${formatearMonto(fondo.retiros, moneda)} · otros egresos en «${catNombre}»: ${formatearMonto(fondo.aportado, moneda)}.`;
   if (fondo.enConflicto > 0) {
     resumen += ` Hay ${fondo.enConflicto} ${fondo.enConflicto === 1 ? 'copia en conflicto que no suma' : 'copias en conflicto que no suman'} al saldo hasta que elijas una versión.`;
   }
@@ -1632,15 +1677,19 @@ function abrirDialogHistorialFondo(fondoId) {
 
   const lista = $('#fondo-hist-list');
   if (movs.length === 0) {
-    lista.innerHTML = '<p class="fondo-hist-vacio">Aún no hay abonos ni retiros directos en este fondo. Usa «+ Abonar» o «− Retirar» en la tarjeta. Los egresos en la categoría vinculada también suman al saldo, pero se administran desde Egresos.</p>';
+    lista.innerHTML = `<p class="fondo-hist-vacio">Aún no hay abonos ni retiros en este fondo. Usa «+ Abonar» o «− Retirar» en la tarjeta: cada abono se registra como egreso en «${escaparHTML(catNombre)}» y cada retiro como ingreso en «Retiro de fondos». Los demás egresos de la categoría también suman al saldo, pero se administran desde Egresos.</p>`;
   } else {
     lista.innerHTML = `
-      <p class="fondo-hist-nota">Los abonos y retiros directos no cambian tu presupuesto. Para corregir uno, elimínalo y crea otro.</p>
+      <p class="fondo-hist-nota">Cada abono queda registrado como egreso en «${escaparHTML(catNombre)}» y cada retiro como ingreso en «Retiro de fondos»; así se ve en Inicio sin contarse dos veces. Para corregir uno, elimínalo y crea otro: se eliminará también su egreso o ingreso vinculado.</p>
       <ul class="fondo-hist-items">
         ${movs.map((m) => {
           const esRetiro = m.tipo === 'retiro';
           const esCopia = esCopiaConflicto(m);
           const tieneCopia = !esCopia && todos.some((x) => esCopiaConflicto(x) && x.conflictoDe === m.id);
+          const vinculado = esRetiro ? Boolean(m.ingresoId) : Boolean(m.egresoId);
+          const textoVinculo = vinculado
+            ? `Se ve en ${esRetiro ? 'Ingresos' : 'Egresos'} como «${esRetiro ? 'Retiro de fondos' : escaparHTML(catNombre)}»`
+            : 'Movimiento interno (sin egreso/ingreso vinculado)';
           const etiquetas = [
             `<span class="fondo-mov-badge ${esRetiro ? 'retiro' : 'abono'}">${esRetiro ? 'Retiro' : 'Abono'}</span>`,
             esCopia ? '<span class="fondo-mov-badge conflicto">En conflicto · no suma</span>' : '',
@@ -1658,6 +1707,7 @@ function abrirDialogHistorialFondo(fondoId) {
               ${botones}
             </div>
             ${m.nota ? `<span class="fondo-hist-nota">${escaparHTML(m.nota)}</span>` : ''}
+            <span class="fondo-hist-vinculo">${textoVinculo}</span>
           </li>`;
         }).join('')}
       </ul>`;
@@ -1675,11 +1725,15 @@ function confirmarEliminarMovimientoFondo(id) {
   const fondo = (datos.fondos || []).find((f) => f.id === mov.fondoId);
   const etiqueta = mov.tipo === 'retiro' ? 'retiro' : 'abono';
   const moneda = datos.configuracion.moneda;
+  const vinculado = mov.tipo === 'retiro'
+    ? (mov.ingresoId ? ' y su ingreso en «Retiro de fondos»' : '')
+    : (mov.egresoId ? ' y su egreso en la categoría del fondo' : '');
 
   $('#confirm-title').textContent = '¿Eliminar el movimiento?';
-  $('#confirm-message').textContent = `Se eliminará el ${etiqueta} de ${formatearMonto(mov.monto, moneda)}${fondo ? ` en «${fondo.nombre}»` : ''}. El saldo del fondo se recalculará.`;
+  $('#confirm-message').textContent = `Se eliminará el ${etiqueta} de ${formatearMonto(mov.monto, moneda)}${fondo ? ` en «${fondo.nombre}»` : ''}${vinculado}. El saldo del fondo y tu presupuesto se recalcularán.`;
   $('#confirm-dialog').classList.remove('hidden');
   window._confirmCallback = () => {
+    eliminarVinculadosDeMovimiento(mov);
     datos.fondoMovimientos = (datos.fondoMovimientos || []).filter((m) => m.id !== id);
     registrarEliminado('fondoMovimiento', id);
     guardar(datos);
@@ -1791,7 +1845,7 @@ function renderizarPlanSeccion(moneda) {
     <div class="plan-card">
       ${htmlPlanCard(r, moneda)}
       <p class="plan-tramos">Metas mensuales de ahorro: ${tramos || '—'}</p>
-      <p class="plan-nota">El ahorro del mes suma los egresos registrados en la categoría del fondo (por ejemplo, «Ahorro Japón») más los abonos directos hechos con «+ Abonar» en Fondos, y resta los retiros.</p>
+      <p class="plan-nota">El ahorro del mes cuenta los egresos registrados en la categoría del fondo (por ejemplo, «Ahorro Japón») y los hechos con «+ Abonar» en Fondos, menos los retiros. Cada peso cuenta una sola vez.</p>
     </div>
   `;
 }
@@ -2652,6 +2706,12 @@ function conectarImportacion() {
 // Formularios
 // ============================================================================
 
+function toastMovimientoDeFondo(tipo) {
+  showToast(tipo === 'ingreso'
+    ? 'Este ingreso viene de un retiro de fondo. Adminístralo desde Fondos → Historial.'
+    : 'Este egreso viene de un abono al fondo. Adminístralo desde Fondos → Historial.');
+}
+
 function abrirFormIngreso(editId = null) {
   const form = $('#ingreso-form');
   const hoy = hoyLocal();
@@ -2659,6 +2719,10 @@ function abrirFormIngreso(editId = null) {
   if (editId) {
     const ing = datos.ingresos.find((i) => i.id === editId);
     if (!ing) return;
+    if (ing.fondoMovimientoId) {
+      toastMovimientoDeFondo('ingreso');
+      return;
+    }
     editandoIngresoId = editId;
     $('#ingreso-id').value = ing.id;
     $('#ingreso-monto').value = (ing.monto / 100).toString();
@@ -2791,6 +2855,10 @@ function abrirFormEgreso(editId = null) {
   if (editId) {
     const egr = datos.egresos.find((e) => e.id === editId);
     if (!egr) return;
+    if (egr.fondoMovimientoId) {
+      toastMovimientoDeFondo('egreso');
+      return;
+    }
     editandoEgresoId = editId;
     $('#egreso-id').value = egr.id;
     $('#egreso-monto').value = (egr.monto / 100).toString();
@@ -2983,6 +3051,13 @@ function manejarFormPendiente(e) {
 // ============================================================================
 
 function confirmarEliminar(tipo, id) {
+  if (tipo === 'ingreso') {
+    const ing = (datos.ingresos || []).find((i) => i.id === id);
+    if (ing && ing.fondoMovimientoId) { toastMovimientoDeFondo('ingreso'); return; }
+  } else if (tipo === 'egreso') {
+    const egr = (datos.egresos || []).find((e) => e.id === id);
+    if (egr && egr.fondoMovimientoId) { toastMovimientoDeFondo('egreso'); return; }
+  }
   const titulo = tipo === 'ingreso' ? '¿Eliminar ingreso?' : '¿Eliminar egreso?';
   const mensaje = 'Esta acción no se puede deshacer.';
 

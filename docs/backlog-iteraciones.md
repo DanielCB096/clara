@@ -38,6 +38,13 @@ categoría vinculada**.
 - Pruebas en `tests/fondos-mov.test.js` (creación/validación, migración v3→v4,
   saldo, Plan 2027, fusión 2 y 3 vías, tombstones, conflictos, respaldo).
 
+**Actualización v2.3.0 (2026-12-28):** a pedido del usuario, para que el dinero movido se vea en Inicio:
+- **+ Abonar** crea el movimiento de fondo **y un egreso vinculado** en la categoría del fondo (p. ej. «Ahorro Japón»): aparece en Balance, Egresos, «Tu semana», gastos por categoría/presupuesto y lista de Egresos (con distintivo «Fondo»).
+- **− Retirar** crea el movimiento **y un ingreso vinculado** en la categoría «Retiro de fondos» (se crea sola si falta): aparece en Ingresos, Balance y «Tu semana».
+- El fondo y el Plan 2027 excluyen el egreso vinculado de sus sumas (cuentan el abono una sola vez). El presupuesto de «Ahorro Japón» sí consume el abono.
+- Al eliminar un movimiento desde el Historial (o eliminar el fondo) se eliminan también su egreso/ingreso vinculado con tombstones. Los egresos/ingresos vinculados no se editan ni borran desde sus listas; muestran el aviso de administrarlos en Fondos → Historial.
+- Los movimientos creados antes de la 2.3.0 (sin `egresoId`/`ingresoId`) siguen como internos y el Historial los marca como «Movimiento interno»; se pueden convertir si se pide.
+
 **Sigue como opcional para después:**
 - Botón "Repetir aporte del mes pasado" dentro del modal de abono.
 - Permitir fondos sin categoría (saldo 100 % manual) para emergencia o respaldo.

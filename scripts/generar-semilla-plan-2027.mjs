@@ -40,6 +40,7 @@ datos.categoriasIngresos = [
   { id: 'cat-ing-sueldo-el', nombre: 'Sueldo Dani 🐥', color: '#2e7d32', sistema: false },
   { id: 'cat-ing-consultorio-ella', nombre: 'Consultorio Pris ❤️', color: '#1565c0', sistema: false },
   { id: 'cat-ing-ptu', nombre: 'PTU', color: '#6a1b9a', sistema: false },
+  { id: 'cat-ing-retiro-fondos', nombre: 'Retiro de fondos', color: '#607d8b', sistema: true },
   { id: 'cat-ing-otros', nombre: 'Otros', color: '#757575', sistema: true },
 ];
 

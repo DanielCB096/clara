@@ -1,6 +1,6 @@
 {
   "name": "clara",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "Clara - Finanzas personales en pareja, offline-first, sin servidor.",

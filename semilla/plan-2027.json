@@ -12,7 +12,7 @@
   },
   "checksum": {
     "algoritmo": "SHA-256",
-    "valor": "03b8b662677445acf65a313ac4ff48e443572d5c773a08be895b48176bb8c725"
+    "valor": "640b222edd6881ef17013ac6601d68ceb5b392c3bd54db981795138570063cae"
   },
   "datos": {
     "version": 4,
@@ -39,6 +39,12 @@
         "nombre": "PTU",
         "color": "#6a1b9a",
         "sistema": false
+      },
+      {
+        "id": "cat-ing-retiro-fondos",
+        "nombre": "Retiro de fondos",
+        "color": "#607d8b",
+        "sistema": true
       },
       {
         "id": "cat-ing-otros",

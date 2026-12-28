@@ -833,6 +833,22 @@ export function resumenPorPersona(datos, mes) {
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Categoría de ingreso que se crea sola para reflejar los retiros de fondos. */
+export const CATEGORIA_RETIRO_FONDO_ID = 'cat-ing-retiro-fondos';
+const CATEGORIA_RETIRO_FONDO = {
+  id: CATEGORIA_RETIRO_FONDO_ID,
+  nombre: 'Retiro de fondos',
+  color: '#607d8b',
+  sistema: true,
+};
+
+function asegurarCategoriaRetiroFondo(datos) {
+  datos.categoriasIngresos = datos.categoriasIngresos || [];
+  if (!datos.categoriasIngresos.some((c) => c.id === CATEGORIA_RETIRO_FONDO_ID)) {
+    datos.categoriasIngresos.push({ ...CATEGORIA_RETIRO_FONDO });
+  }
+}
+
 /**
  * Crea un fondo nuevo. El fondo suma automáticamente todos los egresos
  * registrados en su categoría, además del saldo inicial.
@@ -917,6 +933,68 @@ export function crearMovimientoFondo(input, opciones = {}) {
 }
 
 /**
+ * Abono a un fondo con su reflejo en el presupuesto: crea el movimiento de
+ * fondo y, además, un egreso en la categoría vinculada al fondo (con
+ * `fondoMovimientoId`). Así el ahorro se ve en Inicio, en Egresos y en el
+ * presupuesto; el fondo y el Plan lo cuentan una sola vez (el egreso vinculado
+ * se excluye de sus sumas porque ya cuenta el abono).
+ * No modifica `datos`: devuelve { movimiento, egreso } para que la app los
+ * agregue a sus listas.
+ */
+export function crearAbonoFondo(datos, input, opciones = {}) {
+  const fondo = (datos.fondos || []).find((f) => f.id === input.fondoId);
+  if (!fondo) throw new Error('El fondo no existe.');
+  if (!fondo.categoriaId) throw new Error('El fondo no tiene una categoría vinculada.');
+
+  const movimiento = crearMovimientoFondo({ ...input, tipo: 'abono' }, opciones);
+  const egreso = crearEgreso({
+    monto: movimiento.monto,
+    fecha: movimiento.fecha,
+    categoriaId: fondo.categoriaId,
+    nota: movimiento.nota,
+    persona: movimiento.persona,
+  }, { ahora: opciones.ahora, hoy: opciones.hoy });
+  egreso.fondoMovimientoId = movimiento.id;
+  movimiento.egresoId = egreso.id;
+
+  return { movimiento, egreso };
+}
+
+/**
+ * Retiro de un fondo con su reflejo en el presupuesto: crea el movimiento de
+ * fondo y un ingreso en la categoría «Retiro de fondos» (con
+ * `fondoMovimientoId`). No permite retirar más que el saldo actual del fondo.
+ * No modifica `datos` salvo asegurar que exista la categoría de retiro.
+ * Devuelve { movimiento, ingreso }.
+ */
+export function crearRetiroFondo(datos, input, opciones = {}) {
+  const fondo = (datos.fondos || []).find((f) => f.id === input.fondoId);
+  if (!fondo) throw new Error('El fondo no existe.');
+
+  const ahora = opciones.ahora || new Date();
+  const hoy = opciones.hoy || hoyLocal(ahora);
+  const movimiento = crearMovimientoFondo({ ...input, tipo: 'retiro' }, { ...opciones, ahora, hoy });
+
+  const saldo = calcularFondos(datos, hoy).find((f) => f.id === fondo.id);
+  if (saldo && movimiento.monto > saldo.actual) {
+    throw new Error('El retiro no puede ser mayor al saldo actual del fondo.');
+  }
+
+  asegurarCategoriaRetiroFondo(datos);
+  const ingreso = crearIngreso({
+    monto: movimiento.monto,
+    fecha: movimiento.fecha,
+    categoriaId: CATEGORIA_RETIRO_FONDO_ID,
+    nota: movimiento.nota,
+    persona: movimiento.persona,
+  }, { ahora, hoy });
+  ingreso.fondoMovimientoId = movimiento.id;
+  movimiento.ingresoId = ingreso.id;
+
+  return { movimiento, ingreso };
+}
+
+/**
  * Meses completos entre dos fechas YYYY-MM-DD (mínimo 0).
  */
 export function mesesHasta(desde, hasta) {
@@ -941,13 +1019,15 @@ export function esCopiaConflicto(mov) {
 
 /**
  * Calcula el estado de cada fondo:
- * actual = saldo inicial + egresos de su categoría (todo el historial)
- *          + abonos directos − retiros directos.
- * Las copias en conflicto no suman hasta que se elija una versión.
+ * actual = saldo inicial + egresos manuales de su categoría (todo el historial)
+ *          + abonos − retiros.
+ * Los egresos creados automáticamente por un abono (`fondoMovimientoId`) NO se
+ * suman otra vez: ya cuentan como abono. Las copias en conflicto no suman
+ * hasta que se elija una versión.
  * El saldo siempre se calcula en memoria; nunca se guarda como verdad.
- * Devuelve los fondos con actual, aportado (egresos vinculados), abonos,
- * retiros, movimientos, enConflicto, faltante, porcentaje, mesesRestantes,
- * sugeridoMensual y completo.
+ * Devuelve los fondos con actual, aportado (egresos manuales de la categoría),
+ * abonos, retiros, movimientos, enConflicto, faltante, porcentaje,
+ * mesesRestantes, sugeridoMensual y completo.
  */
 export function calcularFondos(datos, hoy = hoyLocal()) {
   const fondos = datos.fondos || [];
@@ -956,7 +1036,7 @@ export function calcularFondos(datos, hoy = hoyLocal()) {
 
   return fondos.map((fondo) => {
     const aportado = egresos
-      .filter((e) => e.categoriaId === fondo.categoriaId)
+      .filter((e) => e.categoriaId === fondo.categoriaId && !e.fondoMovimientoId)
       .reduce((suma, e) => suma + e.monto, 0);
     const delFondo = movimientos.filter((m) => m && m.fondoId === fondo.id);
     const vigentes = delFondo.filter((m) => !esCopiaConflicto(m));
@@ -1108,9 +1188,11 @@ export function resumenPlan(datos, mes, hoy = hoyLocal()) {
   const categoriaAhorro = fondo ? fondo.categoriaId : (plan.categoriaAhorroId || null);
   const metaAhorro = metaAhorroDelMes(plan, mes);
 
+  // Los egresos creados por un abono (fondoMovimientoId) se excluyen aquí
+  // porque ya cuentan como abono; los egresos manuales de la categoría sí suman.
   const egresosMes = categoriaAhorro
     ? (datos.egresos || [])
-      .filter((e) => e.categoriaId === categoriaAhorro && mesDe(e.fecha) === mes)
+      .filter((e) => e.categoriaId === categoriaAhorro && !e.fondoMovimientoId && mesDe(e.fecha) === mes)
       .reduce((suma, e) => suma + e.monto, 0)
     : 0;
   const movsPlan = fondo

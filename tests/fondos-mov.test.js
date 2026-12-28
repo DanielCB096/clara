@@ -5,6 +5,9 @@ import {
   crearDatosVacios,
   crearFondo,
   crearMovimientoFondo,
+  crearAbonoFondo,
+  crearRetiroFondo,
+  CATEGORIA_RETIRO_FONDO_ID,
   calcularFondos,
   crearPlan,
   resumenPlan,
@@ -93,6 +96,125 @@ test('crearMovimientoFondo: campos, valores por defecto y validaciones', () => {
   assert.throws(() => crearMovimientoFondo({ fondoId: 'f', tipo: 'abono', monto: 100, fecha: 'enero' }, { ahora: AHORA, hoy: HOY }), /fecha/i);
   assert.throws(() => crearMovimientoFondo({ fondoId: 'f', tipo: 'abono', monto: 100, fecha: '2027-01-16' }, { ahora: AHORA, hoy: HOY }), /futuro/i);
   assert.throws(() => crearMovimientoFondo({ fondoId: 'f', tipo: 'abono', monto: 100, fecha: HOY, persona: 'otro' }, { ahora: AHORA, hoy: HOY }), /persona/i);
+});
+
+// ---------------------------------------------------------------------------
+// Abonos y retiros con su egreso / ingreso vinculado (se ven en Inicio)
+// ---------------------------------------------------------------------------
+
+test('crearAbonoFondo: crea el movimiento y su egreso vinculado en la categoría del fondo', () => {
+  const datos = datosConFondos();
+  const { movimiento, egreso } = crearAbonoFondo(datos, {
+    fondoId: 'fondo-japon', monto: 50000, fecha: '2027-01-10', persona: 'ella', nota: 'Quincena 1',
+  }, { ahora: AHORA, hoy: HOY });
+
+  assert.equal(movimiento.tipo, 'abono');
+  assert.equal(movimiento.fondoId, 'fondo-japon');
+  assert.equal(movimiento.monto, 50000);
+  assert.equal(movimiento.persona, 'ella');
+  assert.equal(movimiento.nota, 'Quincena 1');
+  assert.equal(movimiento.egresoId, egreso.id);
+
+  assert.ok(egreso.id);
+  assert.equal(egreso.monto, 50000);
+  assert.equal(egreso.fecha, '2027-01-10');
+  assert.equal(egreso.categoriaId, 'cat-egr-ahorro-japon');
+  assert.equal(egreso.persona, 'ella');
+  assert.equal(egreso.nota, 'Quincena 1');
+  assert.equal(egreso.fondoMovimientoId, movimiento.id);
+
+  // Es una función pura sobre las listas: no modifica `datos`.
+  assert.equal(datos.fondoMovimientos.length, 0);
+  assert.equal(datos.egresos.length, 0);
+
+  assert.throws(() => crearAbonoFondo(datos, { fondoId: 'no-existe', monto: 100, fecha: HOY }, { ahora: AHORA, hoy: HOY }), /fondo no existe/i);
+  assert.throws(() => crearAbonoFondo(datos, { fondoId: 'fondo-japon', monto: 0, fecha: HOY }, { ahora: AHORA, hoy: HOY }), /monto/i);
+  assert.throws(() => crearAbonoFondo(datos, { fondoId: 'fondo-japon', monto: 100, fecha: '2027-01-16' }, { ahora: AHORA, hoy: HOY }), /futuro/i);
+});
+
+test('calcularFondos: el egreso vinculado de un abono no se cuenta dos veces', () => {
+  const datos = datosConFondos();
+  const { movimiento, egreso } = crearAbonoFondo(datos, {
+    fondoId: 'fondo-japon', monto: 50000, fecha: '2027-01-10', persona: 'comun', nota: '',
+  }, { ahora: AHORA, hoy: HOY });
+  datos.fondoMovimientos.push(movimiento);
+  datos.egresos.push(egreso);
+  // Un egreso manual adicional en la misma categoría sí suma como aporte.
+  datos.egresos.push({ id: 'manual', monto: 20000, fecha: '2027-01-11', categoriaId: 'cat-egr-ahorro-japon', persona: 'comun', nota: '' });
+
+  const [japon] = calcularFondos(datos, '2027-01-15');
+  assert.equal(japon.abonos, 50000);
+  assert.equal(japon.aportado, 20000); // solo el egreso manual
+  assert.equal(japon.actual, 800000 + 20000 + 50000); // 870,000 (el abono cuenta una vez)
+  assert.equal(japon.faltante, 12300000 - 870000);
+});
+
+test('crearRetiroFondo: crea el movimiento y su ingreso vinculado en «Retiro de fondos» y valida el saldo', () => {
+  const datos = datosConFondos();
+  const { movimiento, ingreso } = crearRetiroFondo(datos, {
+    fondoId: 'fondo-japon', monto: 20000, fecha: '2027-01-10', persona: 'el', nota: 'Para gasto',
+  }, { ahora: AHORA, hoy: HOY });
+
+  assert.equal(movimiento.tipo, 'retiro');
+  assert.equal(movimiento.ingresoId, ingreso.id);
+  assert.equal(ingreso.categoriaId, CATEGORIA_RETIRO_FONDO_ID);
+  assert.equal(ingreso.monto, 20000);
+  assert.equal(ingreso.persona, 'el');
+  assert.equal(ingreso.nota, 'Para gasto');
+  assert.equal(ingreso.fondoMovimientoId, movimiento.id);
+  assert.ok(datos.categoriasIngresos.some((c) => c.id === CATEGORIA_RETIRO_FONDO_ID && c.nombre === 'Retiro de fondos'));
+
+  // No duplica la categoría si ya existe.
+  const antes = datos.categoriasIngresos.length;
+  crearRetiroFondo(datos, { fondoId: 'fondo-japon', monto: 10000, fecha: '2027-01-11' }, { ahora: AHORA, hoy: HOY });
+  assert.equal(datos.categoriasIngresos.length, antes);
+
+  // No se puede retirar más que el saldo actual (8,000).
+  assert.throws(() => crearRetiroFondo(datos, { fondoId: 'fondo-japon', monto: 800001, fecha: HOY }, { ahora: AHORA, hoy: HOY }), /saldo actual/i);
+  assert.throws(() => crearRetiroFondo(datos, { fondoId: 'x', monto: 100, fecha: HOY }, { ahora: AHORA, hoy: HOY }), /fondo no existe/i);
+
+  // Al registrar el retiro, el saldo baja.
+  const r2 = crearRetiroFondo(datos, { fondoId: 'fondo-japon', monto: 20000, fecha: '2027-01-10' }, { ahora: AHORA, hoy: HOY });
+  datos.fondoMovimientos.push(r2.movimiento);
+  datos.ingresos.push(r2.ingreso);
+  const [japon] = calcularFondos(datos, HOY);
+  assert.equal(japon.retiros, 20000);
+  assert.equal(japon.actual, 780000);
+});
+
+test('resumenPlan y totales del mes: abono con egreso vinculado y retiro con ingreso vinculado cuentan una sola vez', () => {
+  const datos = datosConFondos();
+  datos.plan = crearPlan({
+    nombre: 'Plan 2027',
+    fondoId: 'fondo-japon',
+    metas: [{ desde: '2027-01-01', monto: 400000 }],
+  }, { id: 'plan-2027', ahora: AHORA });
+
+  // Egreso manual en la categoría del fondo.
+  datos.egresos.push({ id: 'manual', monto: 100000, fecha: '2027-01-05', categoriaId: 'cat-egr-ahorro-japon', persona: 'comun', nota: '' });
+  // Abono con su egreso vinculado.
+  const abono = crearAbonoFondo(datos, { fondoId: 'fondo-japon', monto: 200000, fecha: '2027-01-10', persona: 'comun', nota: '' }, { ahora: AHORA, hoy: HOY });
+  datos.fondoMovimientos.push(abono.movimiento);
+  datos.egresos.push(abono.egreso);
+  // Retiro con su ingreso vinculado.
+  const retiro = crearRetiroFondo(datos, { fondoId: 'fondo-japon', monto: 50000, fecha: '2027-01-11', persona: 'comun', nota: '' }, { ahora: AHORA, hoy: HOY });
+  datos.fondoMovimientos.push(retiro.movimiento);
+  datos.ingresos.push(retiro.ingreso);
+
+  const resumen = resumenPlan(datos, '2027-01', '2027-01-31');
+  assert.equal(resumen.ahorroMes, 250000); // 100,000 manual + 200,000 abono − 50,000 retiro
+  assert.deepEqual(resumen.ahorroMesDetalle, { egresos: 100000, abonos: 200000, retiros: 50000 });
+  assert.equal(resumen.porcentajeAhorro, 63); // 250,000 / 400,000 = 62.5 → 63
+  assert.equal(resumen.fondo.actual, 1050000); // 800,000 + 100,000 + 200,000 − 50,000
+  assert.equal(resumen.fondo.aportado, 100000); // solo el egreso manual
+  assert.equal(resumen.fondo.abonos, 200000);
+  assert.equal(resumen.fondo.retiros, 50000);
+
+  // En los totales del mes (Inicio), el abono sí aparece como egreso y el retiro como ingreso, cada uno una vez.
+  const egresosMes = datos.egresos.filter((e) => e.fecha.slice(0, 7) === '2027-01').reduce((s, e) => s + e.monto, 0);
+  const ingresosMes = datos.ingresos.filter((i) => i.fecha.slice(0, 7) === '2027-01').reduce((s, i) => s + i.monto, 0);
+  assert.equal(egresosMes, 300000); // manual 100,000 + egreso vinculado del abono 200,000
+  assert.equal(ingresosMes, 50000); // ingreso vinculado del retiro
 });
 
 // ---------------------------------------------------------------------------

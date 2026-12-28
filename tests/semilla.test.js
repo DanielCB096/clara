@@ -83,6 +83,9 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
   assert.equal(d.viaje.filter((v) => v.hecho).length, 4);
   assert.equal(resumenViaje(d.viaje).porcentaje, 22);
 
+  // Categoría para reflejar los retiros de fondos como ingreso.
+  assert.equal(d.categoriasIngresos.find((c) => c.id === 'cat-ing-retiro-fondos').nombre, 'Retiro de fondos');
+
   // Nombres visibles de la pareja (los ids internos se conservan).
   assert.equal(d.categoriasIngresos.find((c) => c.id === 'cat-ing-sueldo-el').nombre, 'Sueldo Dani 🐥');
   assert.equal(d.categoriasIngresos.find((c) => c.id === 'cat-ing-consultorio-ella').nombre, 'Consultorio Pris ❤️');

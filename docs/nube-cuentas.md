@@ -13,8 +13,9 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 - **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
   en Netlify, subido como archivos estáticos; el repo de GitHub se puede
   conectar después si quieres despliegue automático en cada push). Versión
-  actual **2.2.2** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
-  directos de fondos; nombres visibles Dani 🐥 y Pris ❤️; sin menciones al
+  actual **2.3.0** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
+  de fondos vinculados a un egreso en la categoría del fondo o a un ingreso en
+  «Retiro de fondos»; nombres visibles Dani 🐥 y Pris ❤️; sin menciones al
   respaldo personal de $50,000 en la app).
 - **Actualizar ambos teléfonos antes de usar Abonar/Retirar:** la app 2.1.x no
   conoce `fondoMovimientos[]` y, al sincronizar, lo descartaría. En cada
@@ -193,10 +194,13 @@ Diseño revisado con las IAs (ver `docs/consulta-ias-nube-2026-12-28.md`):
     `conflicto: true`.
   - Borrados: viajan en `eliminados[]` (tombstones persistentes; no se purgan
     solos) y ganan si son posteriores al registro.
-  - Los movimientos directos de fondos (`fondoMovimientos[]`: abonos y retiros)
-    se fusionan con las mismas reglas; su tombstone es `tipo: 'fondoMovimiento'`.
-    El saldo no se guarda: se recalcula como saldo inicial + egresos vinculados
-    + abonos − retiros.
+  - Los movimientos de fondos (`fondoMovimientos[]`: abonos y retiros) se
+    fusionan con las mismas reglas; su tombstone es `tipo: 'fondoMovimiento'`.
+    Cada abono nuevo lleva su egreso vinculado en la categoría del fondo
+    (`egresoId` / `fondoMovimientoId`) y cada retiro su ingreso en «Retiro de
+    fondos»; esos egresos/ingresos vinculados no se suman dos veces al fondo ni
+    al Plan. El saldo no se guarda: se recalcula como saldo inicial + egresos
+    manuales de la categoría + abonos − retiros.
   - Presupuestos, configuración y plan: gana la marca de tiempo más reciente.
   - Reemplazo total (`reemplazadoEn`): solo ocurre si alguien usa «Importar →
     Reemplazar todo»; el documento con el reemplazo más reciente gana completo.

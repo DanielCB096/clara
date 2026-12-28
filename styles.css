@@ -1934,6 +1934,21 @@ body {
   padding: 0;
   font-size: var(--font-size-xs);
 }
+.fondo-hist-vinculo {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+.entry-item-fondo {
+  display: inline-block;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: #1565c0;
+  background: rgba(21, 101, 192, 0.12);
+  border-radius: var(--radius-full);
+  padding: 1px 8px;
+  white-space: nowrap;
+}
 .dialog-card .fondo-hist-nota,
 .dialog-card .fondo-hist-vacio {
   font-size: var(--font-size-sm);

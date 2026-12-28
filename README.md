@@ -50,19 +50,24 @@ el teléfono o la computadora donde se usa.
   persistentes. Sin conexión sigue guardando local y reintenta al volver
   internet, al enfocar la app y cada 25 s. Si el teléfono está vacío y la nube
   tiene datos, pregunta antes de adoptarlos.
-- **Fondos con abonos y retiros directos (v2.2.0):** cada tarjeta de fondo
-  (pestaña Fondos y dashboard) tiene **+ Abonar**, **− Retirar** e
-  **Historial**. El saldo se calcula siempre:
-  `saldo inicial + egresos de la categoría vinculada + abonos − retiros`.
-  Los movimientos directos viven en `fondoMovimientos[]`
-  (`{ id, fondoId, tipo: 'abono' | 'retiro', monto, fecha, persona, nota, creadoEn, actualizadoEn }`),
-  se sincronizan como cualquier registro (con tombstones) y se pueden eliminar
-  desde el historial para corregirlos. Un abono directo **no genera egreso** ni
-  cambia el presupuesto mensual. El **ahorro del mes** del Plan 2027 suma los
-  egresos de la categoría del fondo + los abonos directos − los retiros, así
-  que cada peso cuenta una sola vez. Si dos teléfonos editan el mismo
-  movimiento a la vez, la copia en conflicto se conserva marcada, **no suma al
-  saldo** y el historial permite «Usar esta versión» o eliminarla. Ver
+- **Fondos con abonos y retiros vinculados al presupuesto (v2.3.0):** cada
+  tarjeta de fondo (pestaña Fondos y dashboard) tiene **+ Abonar**, **− Retirar**
+  e **Historial**. El saldo se calcula siempre:
+  `saldo inicial + egresos manuales de la categoría vinculada + abonos − retiros`.
+  **+ Abonar** crea el movimiento de fondo y además un **egreso en la categoría
+  vinculada** (p. ej. «Ahorro Japón»); **− Retirar** crea un **ingreso en
+  «Retiro de fondos»**. Así el dinero se ve en Inicio (Balance, Egresos/Ingresos,
+  Tu semana, presupuesto) y en las listas, sin contarse dos veces: el fondo y
+  el Plan 2027 excluyen el egreso vinculado de sus sumas porque ya cuentan el
+  abono (ahorro del mes = egresos manuales de la categoría + abonos − retiros).
+  Los movimientos viven en `fondoMovimientos[]` con `egresoId`/`ingresoId`, se
+  sincronizan con tombstones y al eliminarlos desde el Historial se eliminan
+  también su egreso/ingreso vinculado (y los egresos/ingresos vinculados no se
+  editan ni borran desde sus listas: se administran desde el Historial). Los
+  movimientos anteriores a la 2.3.0 sin vínculo siguen siendo internos. Si dos
+  teléfonos editan el mismo movimiento a la vez, la copia en conflicto se
+  conserva marcada, **no suma al saldo** y el historial permite «Usar esta
+  versión» o eliminarla. Ver
   [`docs/backlog-iteraciones.md`](docs/backlog-iteraciones.md) y el diseño
   acordado con las IAs en
   [`docs/consulta-ias-nube-2026-12-28.md`](docs/consulta-ias-nube-2026-12-28.md).
@@ -200,7 +205,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.2.2** (edición pareja, esquema v4), publicada en
+Versión **2.3.0** (edición pareja, esquema v4), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
@@ -214,6 +219,9 @@ retiros al saldo del fondo y al ahorro del mes del Plan 2027; la 2.2.1 muestra
 a la pareja como **Dani 🐥** y **Pris ❤️** en toda la interfaz (ids internos
 intactos) y actualiza los nombres visibles equivalentes en la semilla y en la
 nube; la 2.2.2 quita de la app las menciones al respaldo personal de $50,000
-(nota del Fondo Japón y notas de los pendientes del viaje). Producto
-independiente del catálogo SistemaMaestro; no forma parte del núcleo de POSale
-ni de Centro Fit.
+(nota del Fondo Japón y notas de los pendientes del viaje); la 2.3.0 hace que
+cada abono se registre también como egreso en la categoría del fondo y cada
+retiro como ingreso en «Retiro de fondos», para que el movimiento se vea en
+Inicio y en el presupuesto sin contar dos veces en el fondo ni en el Plan.
+Producto independiente del catálogo SistemaMaestro; no forma parte del núcleo
+de POSale ni de Centro Fit.
