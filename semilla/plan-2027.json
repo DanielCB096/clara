@@ -1,0 +1,407 @@
+{
+  "formato": "clara-respaldo",
+  "formatoVersion": 1,
+  "exportadoEn": "2026-12-28T18:00:00.000Z",
+  "registros": {
+    "ingresos": 0,
+    "egresos": 0,
+    "pendientes": 6,
+    "reglas": 10,
+    "fondos": 1,
+    "total": 6
+  },
+  "checksum": {
+    "algoritmo": "SHA-256",
+    "valor": "b3ba7b1db9c3438256a72503a46b901b45378e6cbbb3b9f4145be622f7b1d0b9"
+  },
+  "datos": {
+    "version": 2,
+    "configuracion": {
+      "moneda": "MXN",
+      "tema": "auto",
+      "locale": "es-MX"
+    },
+    "categoriasIngresos": [
+      {
+        "id": "cat-ing-sueldo-el",
+        "nombre": "Sueldo Él",
+        "color": "#2e7d32",
+        "sistema": false
+      },
+      {
+        "id": "cat-ing-consultorio-ella",
+        "nombre": "Consultorio Ella",
+        "color": "#1565c0",
+        "sistema": false
+      },
+      {
+        "id": "cat-ing-ptu",
+        "nombre": "PTU",
+        "color": "#6a1b9a",
+        "sistema": false
+      },
+      {
+        "id": "cat-ing-otros",
+        "nombre": "Otros",
+        "color": "#757575",
+        "sistema": true
+      }
+    ],
+    "categoriasEgresos": [
+      {
+        "id": "cat-egr-renta",
+        "nombre": "Renta casa",
+        "color": "#c62828",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-consultorio",
+        "nombre": "Consultorio",
+        "color": "#ad1457",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-luz",
+        "nombre": "Luz",
+        "color": "#f9a825",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-internet",
+        "nombre": "Internet",
+        "color": "#0277bd",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-celular",
+        "nombre": "Celular",
+        "color": "#00838f",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-seguro-auto",
+        "nombre": "Seguro coche",
+        "color": "#4527a0",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-gasolina",
+        "nombre": "Gasolina",
+        "color": "#5d4037",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-mantenimiento-auto",
+        "nombre": "Mantenimiento coche",
+        "color": "#6d4c41",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-suscripciones",
+        "nombre": "Suscripciones",
+        "color": "#d84315",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-super",
+        "nombre": "Despensa / súper",
+        "color": "#2e7d32",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-tianguis",
+        "nombre": "Tianguis / frutería",
+        "color": "#558b2f",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-comer-fuera",
+        "nombre": "Comer fuera / delivery",
+        "color": "#ef6c00",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-hogar",
+        "nombre": "Hogar y aseo",
+        "color": "#00897b",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-salud",
+        "nombre": "Salud",
+        "color": "#43a047",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-ropa",
+        "nombre": "Ropa",
+        "color": "#8e24aa",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-ocio",
+        "nombre": "Ocio y regalos",
+        "color": "#fb8c00",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-anuales",
+        "nombre": "Anuales e imprevistos",
+        "color": "#546e7a",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-imprevistos",
+        "nombre": "Imprevistos",
+        "color": "#78909c",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-ahorro-japon",
+        "nombre": "Ahorro Japón",
+        "color": "#1565c0",
+        "sistema": false
+      },
+      {
+        "id": "cat-egr-otros",
+        "nombre": "Otros",
+        "color": "#757575",
+        "sistema": true
+      }
+    ],
+    "presupuestos": {
+      "cat-egr-renta": 1120000,
+      "cat-egr-consultorio": 350000,
+      "cat-egr-luz": 10000,
+      "cat-egr-internet": 55000,
+      "cat-egr-celular": 15000,
+      "cat-egr-seguro-auto": 55000,
+      "cat-egr-gasolina": 120000,
+      "cat-egr-mantenimiento-auto": 50000,
+      "cat-egr-suscripciones": 13000,
+      "cat-egr-super": 530000,
+      "cat-egr-tianguis": 170000,
+      "cat-egr-comer-fuera": 80000,
+      "cat-egr-hogar": 80000,
+      "cat-egr-salud": 50000,
+      "cat-egr-ropa": 70000,
+      "cat-egr-ocio": 80000,
+      "cat-egr-anuales": 78700,
+      "cat-egr-imprevistos": 70000,
+      "cat-egr-ahorro-japon": 700000
+    },
+    "ingresos": [],
+    "egresos": [],
+    "pendientes": [
+      {
+        "id": "pend-chequeo",
+        "titulo": "Chequeo médico y análisis de sangre",
+        "fechaLimite": "2027-01-15",
+        "estado": "pendiente",
+        "nota": "Presión, glucosa, HbA1c, lípidos, hígado, riñón, TSH, ácido úrico.",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "pend-auditoria",
+        "titulo": "Corte de la auditoría de enero",
+        "fechaLimite": "2027-02-07",
+        "estado": "pendiente",
+        "nota": "Total por categoría, top 3 de fugas y presupuesto definitivo (despensa $1,750/sem; comer fuera ≤$800/mes).",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "pend-compuerta-1",
+        "titulo": "Compuerta 1: revisar ahorro ene-mar",
+        "fechaLimite": "2027-03-31",
+        "estado": "pendiente",
+        "nota": "Fondo ≥$24,000; depósitos ene-mar ≥$16,000; feb-mar ≥$6,000/mes. Decidir seguir o ajustar (sin comprar vuelos).",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "pend-dias",
+        "titulo": "Fijar días del viaje (9-10 base; 12 si aplica)",
+        "fechaLimite": "2027-09-30",
+        "estado": "pendiente",
+        "nota": "12 días solo si el promedio de ahorro abr-sep-2027 es ≥$8,000/mes y aceptan usar hasta ≈$21,000 del respaldo.",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "pend-vuelos",
+        "titulo": "Comprar vuelos may-jun 2028 (después del 7-may)",
+        "fechaLimite": "2027-10-15",
+        "estado": "pendiente",
+        "nota": "Solo si tarifa ≤$34,000 pp y el fondo los cubre por completo. Evitar Golden Week (29 abr-7 may 2028).",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "pend-viaje",
+        "titulo": "Fondo Japón completo y viaje",
+        "fechaLimite": "2028-05-01",
+        "estado": "pendiente",
+        "nota": "Meta ≈$123,000 de ahorro + brecha del respaldo (≈$8,500 para 9-10 días; hasta ≈$21,000 para 12).",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      }
+    ],
+    "reglasRecurrentes": [
+      {
+        "id": "regla-sueldo-el",
+        "tipo": "ingreso",
+        "monto": 1830000,
+        "categoriaId": "cat-ing-sueldo-el",
+        "nota": "Sueldo Él",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "el",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-renta",
+        "tipo": "egreso",
+        "monto": 1120000,
+        "categoriaId": "cat-egr-renta",
+        "nota": "Renta casa",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-consultorio",
+        "tipo": "egreso",
+        "monto": 350000,
+        "categoriaId": "cat-egr-consultorio",
+        "nota": "Consultorio",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "ella",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-luz",
+        "tipo": "egreso",
+        "monto": 10000,
+        "categoriaId": "cat-egr-luz",
+        "nota": "Luz (promedio mensual)",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-internet",
+        "tipo": "egreso",
+        "monto": 55000,
+        "categoriaId": "cat-egr-internet",
+        "nota": "Internet",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-celular",
+        "tipo": "egreso",
+        "monto": 15000,
+        "categoriaId": "cat-egr-celular",
+        "nota": "Celular",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-seguro-auto",
+        "tipo": "egreso",
+        "monto": 55000,
+        "categoriaId": "cat-egr-seguro-auto",
+        "nota": "Seguro coche",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-gasolina",
+        "tipo": "egreso",
+        "monto": 120000,
+        "categoriaId": "cat-egr-gasolina",
+        "nota": "Gasolina",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-mantenimiento-auto",
+        "tipo": "egreso",
+        "monto": 50000,
+        "categoriaId": "cat-egr-mantenimiento-auto",
+        "nota": "Mantenimiento coche (promedio)",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "regla-suscripciones",
+        "tipo": "egreso",
+        "monto": 13000,
+        "categoriaId": "cat-egr-suscripciones",
+        "nota": "Suscripciones (una sola activa)",
+        "frecuencia": "mensual",
+        "fechaInicio": "2027-01-01",
+        "persona": "comun",
+        "activa": true,
+        "omitidas": [],
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      }
+    ],
+    "fondos": [
+      {
+        "id": "fondo-japon",
+        "nombre": "Fondo Japón",
+        "categoriaId": "cat-egr-ahorro-japon",
+        "saldoInicial": 800000,
+        "objetivo": 12300000,
+        "fechaObjetivo": "2028-05-15",
+        "nota": "Meta de ahorro conjunto (sin contar el respaldo de $50,000). Cada egreso en «Ahorro Japón» suma aquí.",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      }
+    ]
+  }
+}

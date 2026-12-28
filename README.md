@@ -9,15 +9,54 @@ el teléfono o la computadora donde se usa.
 - Registrar **ingresos** y **egresos** personales, separados de la caja del negocio.
 - **Presupuestos por categoría** con aviso cuando se acerca o se pasa el límite.
 - **Pendientes** con fecha límite y estado.
-- **Reglas recurrentes** de ingresos (semanal, quincenal o mensual).
+- **Reglas recurrentes** de ingresos **y egresos** (semanal, quincenal o mensual), con pantalla para pausarlas, reactivarlas o eliminarlas. Los gastos fijos (renta, servicios, suscripciones) se registran solos al abrir la app.
 - **Resumen mensual**: balance, gastos por categoría y próximos pendientes.
 - **Cierre semanal**: lo que entró, lo que salió, lo que queda libre, comparación con la semana anterior y presupuestos al 80 %.
-- **Captura rápida**: botón flotante, monto primero, categorías frecuentes y repetir el último movimiento.
+- **Captura rápida**: botón flotante, monto primero, categorías frecuentes, ¿quién? (Común / Él / Ella) y repetir el último movimiento.
+- **Por persona**: cada ingreso o egreso puede marcarse como Común, Él o Ella; el dashboard muestra ingresos, egresos y balance del mes por persona.
+- **Fondos**: metas de ahorro vinculadas a una categoría de egreso (por ejemplo, Fondo Japón ← Ahorro Japón). El fondo suma su saldo inicial más todos los egresos de esa categoría, muestra avance, faltante y cuánto sugerir por mes según la fecha meta.
 - **Exportar/importar** una copia JSON con huella de integridad para cambiar de dispositivo.
+- **Exportar CSV** de todos los movimientos (fecha, tipo, categoría, monto, persona, nota) para Excel o Google Sheets.
 - **Probar un respaldo** antes de necesitarlo y compartirlo a WhatsApp o correo desde el teléfono.
 - **Modo ejemplo** para explorar la app sin guardar nada.
 - Funciona **sin conexión** después de la primera visita, con aviso de nueva versión.
 - Modo claro/oscuro e interfaz en español.
+
+## Edición Pareja — Plan 2027 (v2.0.0)
+
+Esta versión agrega lo necesario para llevar las finanzas de la pareja y el plan
+de ahorro de Japón 2027-2028:
+
+- **Persona** (`comun`, `el`, `ella`) en ingresos, egresos y reglas recurrentes.
+  Los datos v1 se migran solos a `comun`.
+- **Reglas recurrentes de egreso** además de las de ingreso. Tienen `tipo`
+  (`ingreso` / `egreso`) y `persona`; se administran desde el dashboard.
+- **Fondos** con `saldoInicial`, `objetivo`, `fechaObjetivo` y `categoriaId`.
+  No requieren captura extra: cada egreso en la categoría vinculada suma al fondo.
+- **Exportación CSV** desde Configuración → «Exportar CSV (Excel)».
+- **Semilla del plan** en [`semilla/plan-2027.json`](semilla/plan-2027.json): un
+  respaldo verificable con las categorías, los presupuestos del plan, las reglas
+  de sueldo y gastos fijos, el Fondo Japón ($8,000 iniciales, meta $123,000 al
+  15-may-2028) y los pendientes de las compuertas. Se regenera con
+  `node scripts/generar-semilla-plan-2027.mjs`.
+
+### Cómo usar la semilla
+
+1. `npm start` y abre <http://localhost:4173>.
+2. En el primer uso elige tu moneda y pulsa **Comenzar** (no uses el modo ejemplo
+   para importar).
+3. Abre **Configuración (⚙️) → Importar datos** y elige `semilla/plan-2027.json`.
+4. En el aviso escribe **1** para reemplazar todo (si partes de cero) o **2**
+   para fusionar. Con **1** quedan también los presupuestos y las reglas.
+5. Revisa que las reglas se generen al abrir la app a partir de enero de 2027:
+   sueldo de él ($18,300), renta, consultorio, luz, internet, celular, seguro,
+   gasolina, mantenimiento y suscripciones. El ahorro mensual se registra a mano
+   en la categoría **Ahorro Japón** y el Fondo Japón sube solo.
+
+> Los presupuestos de la semilla son los del plan desde abril de 2027 (total
+> $36,967/mes). En enero el foco es medir; en febrero-marzo la meta de ahorro es
+> $6,000 y desde abril $7,000 (puedes editar el presupuesto de «Ahorro Japón» con
+> el lápiz ✏️ del dashboard).
 
 ## Frontera con el negocio
 
@@ -83,7 +122,9 @@ teléfono.
 - `sw.js`: caché offline.
 - `offline.html`: respaldo si aún no hay caché.
 - `manifest.webmanifest`: instalación y metadatos PWA.
-- `tests/`: 91 pruebas de la lógica, el almacenamiento, la recuperación, los respaldos y el cierre semanal.
+- `tests/`: 110 pruebas de la lógica, el almacenamiento, la recuperación, los respaldos, el cierre semanal, personas, fondos, reglas de egreso, CSV y la semilla.
+- `semilla/plan-2027.json`: respaldo verificable con categorías, presupuestos, reglas, Fondo Japón y pendientes del plan.
+- `scripts/generar-semilla-plan-2027.mjs`: regenera la semilla.
 
 ## Roadmap
 
@@ -103,5 +144,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **1.5.1**. Incluye captura rápida, red de seguridad de datos, respaldos verificables, modo ejemplo, cierre semanal y funcionamiento sin conexión. Producto independiente del catálogo SistemaMaestro; no forma
-parte del núcleo de POSale ni de Centro Fit.
+Versión **2.0.0** (edición pareja, esquema v2). Incluye lo de 1.5.1 más persona
+en movimientos, egresos recurrentes administrables, fondos vinculados a
+categoría, exportación CSV y la semilla del Plan 2027. Producto independiente del
+catálogo SistemaMaestro; no forma parte del núcleo de POSale ni de Centro Fit.

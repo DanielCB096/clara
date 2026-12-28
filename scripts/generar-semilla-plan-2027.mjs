@@ -1,0 +1,182 @@
+// ============================================================================
+// Genera la semilla «Plan 2027» para Clara (edición pareja)
+// ============================================================================
+// Uso: node scripts/generar-semilla-plan-2027.mjs
+// Escribe semilla/plan-2027.json (respaldo verificable listo para importar).
+// No incluye movimientos: solo categorías, presupuestos, reglas recurrentes,
+// un fondo (Fondo Japón) y los pendientes (compuertas del plan).
+// ============================================================================
+
+import { writeFile, mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  crearDatosVacios,
+  crearFondo,
+  crearReglaRecurrente,
+  crearPendiente,
+  validarDatosGuardados,
+  empaquetarRespaldo,
+  verificarIntegridadRespaldo,
+  contarRegistros,
+  calcularFondos,
+} from '../core.js';
+
+const aqui = dirname(fileURLToPath(import.meta.url));
+const raiz = join(aqui, '..');
+const AHORA = new Date('2026-12-28T18:00:00.000Z');
+
+// ---------------------------------------------------------------------------
+// 1. Categorías
+// ---------------------------------------------------------------------------
+
+const datos = crearDatosVacios('MXN');
+
+datos.categoriasIngresos = [
+  { id: 'cat-ing-sueldo-el', nombre: 'Sueldo Él', color: '#2e7d32', sistema: false },
+  { id: 'cat-ing-consultorio-ella', nombre: 'Consultorio Ella', color: '#1565c0', sistema: false },
+  { id: 'cat-ing-ptu', nombre: 'PTU', color: '#6a1b9a', sistema: false },
+  { id: 'cat-ing-otros', nombre: 'Otros', color: '#757575', sistema: true },
+];
+
+datos.categoriasEgresos = [
+  { id: 'cat-egr-renta', nombre: 'Renta casa', color: '#c62828', sistema: false },
+  { id: 'cat-egr-consultorio', nombre: 'Consultorio', color: '#ad1457', sistema: false },
+  { id: 'cat-egr-luz', nombre: 'Luz', color: '#f9a825', sistema: false },
+  { id: 'cat-egr-internet', nombre: 'Internet', color: '#0277bd', sistema: false },
+  { id: 'cat-egr-celular', nombre: 'Celular', color: '#00838f', sistema: false },
+  { id: 'cat-egr-seguro-auto', nombre: 'Seguro coche', color: '#4527a0', sistema: false },
+  { id: 'cat-egr-gasolina', nombre: 'Gasolina', color: '#5d4037', sistema: false },
+  { id: 'cat-egr-mantenimiento-auto', nombre: 'Mantenimiento coche', color: '#6d4c41', sistema: false },
+  { id: 'cat-egr-suscripciones', nombre: 'Suscripciones', color: '#d84315', sistema: false },
+  { id: 'cat-egr-super', nombre: 'Despensa / súper', color: '#2e7d32', sistema: false },
+  { id: 'cat-egr-tianguis', nombre: 'Tianguis / frutería', color: '#558b2f', sistema: false },
+  { id: 'cat-egr-comer-fuera', nombre: 'Comer fuera / delivery', color: '#ef6c00', sistema: false },
+  { id: 'cat-egr-hogar', nombre: 'Hogar y aseo', color: '#00897b', sistema: false },
+  { id: 'cat-egr-salud', nombre: 'Salud', color: '#43a047', sistema: false },
+  { id: 'cat-egr-ropa', nombre: 'Ropa', color: '#8e24aa', sistema: false },
+  { id: 'cat-egr-ocio', nombre: 'Ocio y regalos', color: '#fb8c00', sistema: false },
+  { id: 'cat-egr-anuales', nombre: 'Anuales e imprevistos', color: '#546e7a', sistema: false },
+  { id: 'cat-egr-imprevistos', nombre: 'Imprevistos', color: '#78909c', sistema: false },
+  { id: 'cat-egr-ahorro-japon', nombre: 'Ahorro Japón', color: '#1565c0', sistema: false },
+  { id: 'cat-egr-otros', nombre: 'Otros', color: '#757575', sistema: true },
+];
+
+// ---------------------------------------------------------------------------
+// 2. Presupuestos mensuales (en centavos) — plan desde abril 2027
+//    Total = $36,967/mes (ingreso conjunto promedio)
+// ---------------------------------------------------------------------------
+
+datos.presupuestos = {
+  'cat-egr-renta': 1120000,              // $11,200
+  'cat-egr-consultorio': 350000,          // $3,500
+  'cat-egr-luz': 10000,                   // $100 (bimestral $200)
+  'cat-egr-internet': 55000,              // $550
+  'cat-egr-celular': 15000,               // $150
+  'cat-egr-seguro-auto': 55000,           // $550
+  'cat-egr-gasolina': 120000,             // $1,200
+  'cat-egr-mantenimiento-auto': 50000,    // $500
+  'cat-egr-suscripciones': 13000,         // $130 (una sola plataforma activa)
+  'cat-egr-super': 530000,                // $5,300
+  'cat-egr-tianguis': 170000,             // $1,700  → despensa total $7,000
+  'cat-egr-comer-fuera': 80000,           // $800
+  'cat-egr-hogar': 80000,                 // $800
+  'cat-egr-salud': 50000,                 // $500
+  'cat-egr-ropa': 70000,                  // $700
+  'cat-egr-ocio': 80000,                  // $800   → otros total $3,500
+  'cat-egr-anuales': 78700,               // $787
+  'cat-egr-imprevistos': 70000,           // $700
+  'cat-egr-ahorro-japon': 700000,         // $7,000 (meta desde abril 2027)
+};
+
+// ---------------------------------------------------------------------------
+// 3. Reglas recurrentes: sueldo de él + gastos fijos mensuales
+// ---------------------------------------------------------------------------
+
+function regla(input, id) {
+  datos.reglasRecurrentes.push(crearReglaRecurrente(input, { id, ahora: AHORA }));
+}
+
+regla({
+  monto: 1830000, categoriaId: 'cat-ing-sueldo-el', nota: 'Sueldo Él',
+  frecuencia: 'mensual', fechaInicio: '2027-01-01', tipo: 'ingreso', persona: 'el',
+}, 'regla-sueldo-el');
+
+const fijos = [
+  ['regla-renta', 'cat-egr-renta', 1120000, 'Renta casa', 'comun'],
+  ['regla-consultorio', 'cat-egr-consultorio', 350000, 'Consultorio', 'ella'],
+  ['regla-luz', 'cat-egr-luz', 10000, 'Luz (promedio mensual)', 'comun'],
+  ['regla-internet', 'cat-egr-internet', 55000, 'Internet', 'comun'],
+  ['regla-celular', 'cat-egr-celular', 15000, 'Celular', 'comun'],
+  ['regla-seguro-auto', 'cat-egr-seguro-auto', 55000, 'Seguro coche', 'comun'],
+  ['regla-gasolina', 'cat-egr-gasolina', 120000, 'Gasolina', 'comun'],
+  ['regla-mantenimiento-auto', 'cat-egr-mantenimiento-auto', 50000, 'Mantenimiento coche (promedio)', 'comun'],
+  ['regla-suscripciones', 'cat-egr-suscripciones', 13000, 'Suscripciones (una sola activa)', 'comun'],
+];
+
+for (const [id, categoriaId, monto, nota, persona] of fijos) {
+  regla({
+    monto, categoriaId, nota, frecuencia: 'mensual', fechaInicio: '2027-01-01',
+    tipo: 'egreso', persona,
+  }, id);
+}
+
+// ---------------------------------------------------------------------------
+// 4. Fondo Japón (los egresos en «Ahorro Japón» lo alimentan solos)
+// ---------------------------------------------------------------------------
+
+datos.fondos.push(crearFondo({
+  nombre: 'Fondo Japón',
+  categoriaId: 'cat-egr-ahorro-japon',
+  saldoInicial: 800000,        // $8,000 que ya están en la cuenta
+  objetivo: 12300000,          // $123,000 de ahorro conjunto al viaje
+  fechaObjetivo: '2028-05-15',
+  nota: 'Meta de ahorro conjunto (sin contar el respaldo de $50,000). Cada egreso en «Ahorro Japón» suma aquí.',
+}, { id: 'fondo-japon', ahora: AHORA }));
+
+// ---------------------------------------------------------------------------
+// 5. Pendientes: compuertas y recordatorios del plan
+// ---------------------------------------------------------------------------
+
+const pendientes = [
+  ['pend-chequeo', 'Chequeo médico y análisis de sangre', '2027-01-15', 'Presión, glucosa, HbA1c, lípidos, hígado, riñón, TSH, ácido úrico.'],
+  ['pend-auditoria', 'Corte de la auditoría de enero', '2027-02-07', 'Total por categoría, top 3 de fugas y presupuesto definitivo (despensa $1,750/sem; comer fuera ≤$800/mes).'],
+  ['pend-compuerta-1', 'Compuerta 1: revisar ahorro ene-mar', '2027-03-31', 'Fondo ≥$24,000; depósitos ene-mar ≥$16,000; feb-mar ≥$6,000/mes. Decidir seguir o ajustar (sin comprar vuelos).'],
+  ['pend-dias', 'Fijar días del viaje (9-10 base; 12 si aplica)', '2027-09-30', '12 días solo si el promedio de ahorro abr-sep-2027 es ≥$8,000/mes y aceptan usar hasta ≈$21,000 del respaldo.'],
+  ['pend-vuelos', 'Comprar vuelos may-jun 2028 (después del 7-may)', '2027-10-15', 'Solo si tarifa ≤$34,000 pp y el fondo los cubre por completo. Evitar Golden Week (29 abr-7 may 2028).'],
+  ['pend-viaje', 'Fondo Japón completo y viaje', '2028-05-01', 'Meta ≈$123,000 de ahorro + brecha del respaldo (≈$8,500 para 9-10 días; hasta ≈$21,000 para 12).'],
+];
+
+for (const [id, titulo, fechaLimite, nota] of pendientes) {
+  datos.pendientes.push(crearPendiente({ titulo, fechaLimite, nota }, { id, ahora: AHORA }));
+}
+
+// ---------------------------------------------------------------------------
+// 6. Validar y empaquetar
+// ---------------------------------------------------------------------------
+
+const validacion = validarDatosGuardados(datos);
+if (!validacion.valido) {
+  console.error('Semilla inválida:', validacion.error);
+  process.exit(1);
+}
+
+const { json, sobre } = await empaquetarRespaldo(datos, { exportadoEn: AHORA.toISOString() });
+const verificacion = await verificarIntegridadRespaldo(json);
+if (!verificacion.valido) {
+  console.error('La verificación del respaldo falló:', verificacion.error);
+  process.exit(1);
+}
+
+const salida = join(raiz, 'semilla', 'plan-2027.json');
+await mkdir(dirname(salida), { recursive: true });
+await writeFile(salida, json, 'utf8');
+
+const totalPresupuesto = Object.values(datos.presupuestos).reduce((a, b) => a + b, 0);
+const [fondo] = calcularFondos(datos, '2026-12-28');
+console.log('Semilla generada:', salida);
+console.log('Registros:', contarRegistros(datos));
+console.log('Presupuesto mensual total:', (totalPresupuesto / 100).toFixed(2), 'MXN');
+console.log('Fondo Japón inicial:', (fondo.actual / 100).toFixed(2), 'de', (fondo.objetivo / 100).toFixed(2), '· faltan', (fondo.faltante / 100).toFixed(2), '· sugerido', (fondo.sugeridoMensual / 100).toFixed(2), '/mes durante', fondo.mesesRestantes, 'meses');
+console.log('Respaldo verificado:', verificacion.verificado, '· conteos:', JSON.stringify(sobre.registros));

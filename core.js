@@ -194,10 +194,34 @@ export function idOtros(tipo) {
 }
 
 /**
+ * Personas de la edición pareja. "Común" es el valor por defecto y el que
+ * reciben los movimientos antiguos al migrar.
+ */
+export const PERSONAS = [
+  { id: 'comun', nombre: 'Común' },
+  { id: 'el', nombre: 'Él' },
+  { id: 'ella', nombre: 'Ella' },
+];
+
+export function esPersonaValida(persona) {
+  return PERSONAS.some((p) => p.id === persona);
+}
+
+export function normalizarPersona(persona) {
+  return esPersonaValida(persona) ? persona : 'comun';
+}
+
+export function etiquetaPersona(persona) {
+  const encontrada = PERSONAS.find((p) => p.id === normalizarPersona(persona));
+  return encontrada ? encontrada.nombre : 'Común';
+}
+
+/**
  * Versión del esquema que entiende esta build. Si los datos guardados traen
  * una versión mayor, la app no debe abrirlos: los deja intactos y avisa.
+ * v2: persona en movimientos y reglas, reglas de egreso y fondos de ahorro.
  */
-export const VERSION_ESQUEMA = 1;
+export const VERSION_ESQUEMA = 2;
 
 /**
  * Crea la estructura inicial de datos vacíos.
@@ -213,17 +237,17 @@ export function crearDatosVacios(moneda = 'MXN') {
     egresos: [],
     pendientes: [],
     reglasRecurrentes: [],
+    fondos: [],
   };
 }
 
 /**
- * Migra datos de versiones anteriores a la actual (v1).
- * En v1 solo valida y completa campos faltantes.
+ * Migra datos de versiones anteriores a la actual (v2).
+ * - v1 → v2: agrega persona ('comun'), tipo de regla ('ingreso') y fondos [].
+ * Los campos que ya existen se conservan tal cual.
  */
 export function migrar(datos) {
   if (!datos || typeof datos !== 'object') return crearDatosVacios();
-
-  const version = datos.version || 0;
 
   // Asegurar estructura base
   const migrado = {
@@ -232,10 +256,21 @@ export function migrar(datos) {
     categoriasIngresos: Array.isArray(datos.categoriasIngresos) ? datos.categoriasIngresos : CATEGORIAS_INGRESOS_DEFAULT.map((c) => ({ ...c })),
     categoriasEgresos: Array.isArray(datos.categoriasEgresos) ? datos.categoriasEgresos : CATEGORIAS_EGRESOS_DEFAULT.map((c) => ({ ...c })),
     presupuestos: datos.presupuestos || {},
-    ingresos: Array.isArray(datos.ingresos) ? datos.ingresos : [],
-    egresos: Array.isArray(datos.egresos) ? datos.egresos : [],
+    ingresos: (Array.isArray(datos.ingresos) ? datos.ingresos : []).map((m) => ({
+      ...m,
+      persona: normalizarPersona(m.persona),
+    })),
+    egresos: (Array.isArray(datos.egresos) ? datos.egresos : []).map((m) => ({
+      ...m,
+      persona: normalizarPersona(m.persona),
+    })),
     pendientes: Array.isArray(datos.pendientes) ? datos.pendientes : [],
-    reglasRecurrentes: Array.isArray(datos.reglasRecurrentes) ? datos.reglasRecurrentes : (Array.isArray(datos.recurrentes) ? datos.recurrentes : []),
+    reglasRecurrentes: (Array.isArray(datos.reglasRecurrentes) ? datos.reglasRecurrentes : (Array.isArray(datos.recurrentes) ? datos.recurrentes : [])).map((r) => ({
+      ...r,
+      tipo: r.tipo === 'egreso' ? 'egreso' : 'ingreso',
+      persona: normalizarPersona(r.persona),
+    })),
+    fondos: Array.isArray(datos.fondos) ? datos.fondos.map((f) => ({ ...f })) : [],
   };
 
   // Asegurar moneda
@@ -274,14 +309,19 @@ export function crearIngreso(input, opciones = {}) {
   if (!fecha) throw new Error('La fecha es obligatoria.');
   if (fecha > hoy) throw new Error('La fecha no puede estar en el futuro.');
   if (!input.categoriaId) throw new Error('La categoría es obligatoria.');
+  if (input.persona !== undefined && !esPersonaValida(input.persona)) {
+    throw new Error('La persona no es válida.');
+  }
 
   const ts = ahora.toISOString();
+  const persona = normalizarPersona(input.persona);
   return {
     id: opciones.id || createId(),
     monto,
     fecha,
     categoriaId: input.categoriaId,
     nota: input.nota || '',
+    persona,
     reglaId: input.reglaId || null,
     autoGenerado: Boolean(input.autoGenerado),
     creadoEn: ts,
@@ -303,14 +343,21 @@ export function crearEgreso(input, opciones = {}) {
   if (!fecha) throw new Error('La fecha es obligatoria.');
   if (fecha > hoy) throw new Error('La fecha no puede estar en el futuro.');
   if (!input.categoriaId) throw new Error('La categoría es obligatoria.');
+  if (input.persona !== undefined && !esPersonaValida(input.persona)) {
+    throw new Error('La persona no es válida.');
+  }
 
   const ts = ahora.toISOString();
+  const persona = normalizarPersona(input.persona);
   return {
     id: opciones.id || createId(),
     monto,
     fecha,
     categoriaId: input.categoriaId,
     nota: input.nota || '',
+    persona,
+    reglaId: input.reglaId || null,
+    autoGenerado: Boolean(input.autoGenerado),
     creadoEn: ts,
     actualizadoEn: ts,
   };
@@ -343,22 +390,31 @@ export function crearPendiente(input, opciones = {}) {
 export function crearReglaRecurrente(input, opciones = {}) {
   const ahora = opciones.ahora || new Date();
   const monto = input.monto;
+  const tipo = input.tipo === 'egreso' ? 'egreso' : 'ingreso';
 
   if (!monto || monto <= 0) throw new Error('El monto debe ser mayor a 0.');
+  if (input.tipo !== undefined && input.tipo !== 'ingreso' && input.tipo !== 'egreso') {
+    throw new Error('El tipo de regla debe ser ingreso o egreso.');
+  }
   if (!input.categoriaId) throw new Error('La categoría es obligatoria.');
   if (!input.fechaInicio) throw new Error('La fecha de inicio es obligatoria.');
   if (!['semanal', 'quincenal', 'mensual'].includes(input.frecuencia)) {
     throw new Error('La frecuencia debe ser semanal, quincenal o mensual.');
   }
+  if (input.persona !== undefined && !esPersonaValida(input.persona)) {
+    throw new Error('La persona no es válida.');
+  }
 
   const ts = ahora.toISOString();
   return {
     id: opciones.id || createId(),
+    tipo,
     monto,
     categoriaId: input.categoriaId,
     nota: input.nota || '',
     frecuencia: input.frecuencia,
     fechaInicio: input.fechaInicio,
+    persona: normalizarPersona(input.persona),
     activa: true,
     omitidas: [],
     creadoEn: ts,
@@ -620,47 +676,62 @@ export function calcularOcurrencias(regla, fechaFin) {
 }
 
 /**
- * Genera ingresos pendientes de reglas recurrentes.
- * Idempotente: no duplica si ya existe (reglaId + fecha).
- * Retorna { datos: nuevosDatos, generados: numero }.
+ * Genera movimientos pendientes de reglas recurrentes (ingresos y egresos).
+ * Idempotente: no duplica si ya existe (reglaId + fecha) en la lista que toca.
+ * Retorna { datos, generados, generadosIngresos, generadosEgresos }.
  */
 export function generarRecurrentesPendientes(datos, hoy) {
-  let generados = 0;
+  let generadosIngresos = 0;
+  let generadosEgresos = 0;
   const ingresos = [...datos.ingresos];
+  const egresos = [...datos.egresos];
   const reglas = [...datos.reglasRecurrentes];
 
   for (const regla of reglas) {
     if (!regla.activa) continue;
 
+    const esEgreso = regla.tipo === 'egreso';
+    const lista = esEgreso ? egresos : ingresos;
+    const persona = normalizarPersona(regla.persona);
     const ocurrencias = calcularOcurrencias(regla, hoy);
 
     for (const fecha of ocurrencias) {
-      // Verificar si ya existe un ingreso para esta regla y fecha
-      const existe = ingresos.find(
-        (ing) => ing.reglaId === regla.id && ing.fecha === fecha
+      // Verificar si ya existe un movimiento para esta regla y fecha
+      const existe = lista.find(
+        (mov) => mov.reglaId === regla.id && mov.fecha === fecha
       );
       if (existe) continue;
 
-      // Crear ingreso autogenerado
-      const ingreso = {
+      const movimiento = {
         id: createId(),
         monto: regla.monto,
         fecha,
         categoriaId: regla.categoriaId,
-        nota: regla.nota ? `${regla.nota} (recurrente)` : 'Ingreso recurrente',
+        nota: regla.nota
+          ? `${regla.nota} (recurrente)`
+          : (esEgreso ? 'Egreso recurrente' : 'Ingreso recurrente'),
+        persona,
         reglaId: regla.id,
         autoGenerado: true,
         creadoEn: nowISO(),
         actualizadoEn: nowISO(),
       };
-      ingresos.push(ingreso);
-      generados++;
+
+      if (esEgreso) {
+        egresos.push(movimiento);
+        generadosEgresos++;
+      } else {
+        ingresos.push(movimiento);
+        generadosIngresos++;
+      }
     }
   }
 
   return {
-    datos: { ...datos, ingresos },
-    generados,
+    datos: { ...datos, ingresos, egresos },
+    generados: generadosIngresos + generadosEgresos,
+    generadosIngresos,
+    generadosEgresos,
   };
 }
 
@@ -678,9 +749,11 @@ export function proximasOcurrencias(reglas, hoy, dias = 7) {
       if (fecha >= hoy && fecha <= fechaFin) {
         resultado.push({
           reglaId: regla.id,
+          tipo: regla.tipo === 'egreso' ? 'egreso' : 'ingreso',
           monto: regla.monto,
           categoriaId: regla.categoriaId,
           nota: regla.nota,
+          persona: normalizarPersona(regla.persona),
           fecha,
         });
       }
@@ -690,6 +763,186 @@ export function proximasOcurrencias(reglas, hoy, dias = 7) {
   // Ordenar por fecha
   resultado.sort((a, b) => compararFechas(a.fecha, b.fecha));
   return resultado;
+}
+
+// ---------------------------------------------------------------------------
+// Resumen por persona (edición pareja)
+// ---------------------------------------------------------------------------
+
+/**
+ * Totales del mes por persona: ingresos, egresos y balance.
+ * Incluye siempre a las tres personas, aunque estén en cero.
+ */
+export function resumenPorPersona(datos, mes) {
+  const ingresos = datos.ingresos || [];
+  const egresos = datos.egresos || [];
+
+  return PERSONAS.map((p) => {
+    const totalIngresos = ingresos
+      .filter((m) => mesDe(m.fecha) === mes && normalizarPersona(m.persona) === p.id)
+      .reduce((suma, m) => suma + m.monto, 0);
+    const totalEgresos = egresos
+      .filter((m) => mesDe(m.fecha) === mes && normalizarPersona(m.persona) === p.id)
+      .reduce((suma, m) => suma + m.monto, 0);
+
+    return {
+      persona: p.id,
+      nombre: p.nombre,
+      ingresos: totalIngresos,
+      egresos: totalEgresos,
+      balance: totalIngresos - totalEgresos,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Fondos de ahorro (metas vinculadas a una categoría de egreso)
+// ---------------------------------------------------------------------------
+
+const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Crea un fondo nuevo. El fondo suma automáticamente todos los egresos
+ * registrados en su categoría, además del saldo inicial.
+ */
+export function crearFondo(input, opciones = {}) {
+  const ahora = opciones.ahora || new Date();
+  const nombre = (input.nombre || '').trim();
+
+  if (!nombre) throw new Error('El nombre del fondo es obligatorio.');
+  if (!input.categoriaId) throw new Error('La categoría es obligatoria.');
+
+  const objetivo = input.objetivo;
+  if (!Number.isInteger(objetivo) || objetivo <= 0) {
+    throw new Error('El objetivo debe ser un monto mayor a 0.');
+  }
+  if (objetivo > MAX_CENTAVOS) throw new Error('El objetivo excede el máximo permitido.');
+
+  const saldoInicial = input.saldoInicial === undefined || input.saldoInicial === null
+    ? 0
+    : input.saldoInicial;
+  if (!Number.isInteger(saldoInicial) || saldoInicial < 0) {
+    throw new Error('El saldo inicial no es válido.');
+  }
+
+  const fechaObjetivo = input.fechaObjetivo || '';
+  if (fechaObjetivo && !FECHA_ISO.test(fechaObjetivo)) {
+    throw new Error('La fecha objetivo no es válida.');
+  }
+
+  const ts = ahora.toISOString();
+  return {
+    id: opciones.id || createId(),
+    nombre,
+    categoriaId: input.categoriaId,
+    saldoInicial,
+    objetivo,
+    fechaObjetivo,
+    nota: input.nota || '',
+    creadoEn: ts,
+    actualizadoEn: ts,
+  };
+}
+
+/**
+ * Meses completos entre dos fechas YYYY-MM-DD (mínimo 0).
+ */
+export function mesesHasta(desde, hasta) {
+  if (!FECHA_ISO.test(desde || '') || !FECHA_ISO.test(hasta || '')) return null;
+  const [ay, am] = desde.split('-').map(Number);
+  const [by, bm] = hasta.split('-').map(Number);
+  // Diferencia de meses calendario (incluye el mes en curso como mes de ahorro).
+  const meses = (by - ay) * 12 + (bm - am);
+  return Math.max(0, meses);
+}
+
+/**
+ * Calcula el estado de cada fondo:
+ * actual = saldo inicial + suma de egresos de su categoría (todo el historial).
+ * Devuelve los fondos con actual, faltante, porcentaje, mesesRestantes,
+ * sugeridoMensual y completo.
+ */
+export function calcularFondos(datos, hoy = hoyLocal()) {
+  const fondos = datos.fondos || [];
+  const egresos = datos.egresos || [];
+
+  return fondos.map((fondo) => {
+    const aportado = egresos
+      .filter((e) => e.categoriaId === fondo.categoriaId)
+      .reduce((suma, e) => suma + e.monto, 0);
+    const actual = (fondo.saldoInicial || 0) + aportado;
+    const faltante = Math.max(0, fondo.objetivo - actual);
+    const porcentaje = fondo.objetivo > 0
+      ? Math.min(100, Math.round((actual / fondo.objetivo) * 100))
+      : 0;
+    const mesesRestantes = fondo.fechaObjetivo ? mesesHasta(hoy, fondo.fechaObjetivo) : null;
+    const sugeridoMensual = faltante === 0
+      ? 0
+      : (mesesRestantes && mesesRestantes > 0 ? Math.ceil(faltante / mesesRestantes) : faltante);
+
+    return {
+      ...fondo,
+      aportado,
+      actual,
+      faltante,
+      porcentaje,
+      mesesRestantes,
+      sugeridoMensual,
+      completo: faltante === 0,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Exportar a CSV (para Excel / Google Sheets)
+// ---------------------------------------------------------------------------
+
+function campoCSV(valor) {
+  const texto = valor === undefined || valor === null ? '' : String(valor);
+  if (/[",\r\n]/.test(texto)) {
+    return `"${texto.replace(/"/g, '""')}"`;
+  }
+  return texto;
+}
+
+/**
+ * Genera un CSV con todos los movimientos (ingresos y egresos) ordenados por
+ * fecha. Columnas: Fecha, Tipo, Categoría, Monto, Persona, Nota.
+ * El monto va en pesos con dos decimales (sin símbolo de moneda).
+ */
+export function generarCSV(datos) {
+  const catsIng = new Map((datos.categoriasIngresos || []).map((c) => [c.id, c.nombre]));
+  const catsEgr = new Map((datos.categoriasEgresos || []).map((c) => [c.id, c.nombre]));
+
+  const movimientos = [
+    ...(datos.ingresos || []).map((m) => ({
+      fecha: m.fecha,
+      tipo: 'Ingreso',
+      categoria: catsIng.get(m.categoriaId) || 'Sin categoría',
+      monto: m.monto,
+      persona: etiquetaPersona(m.persona),
+      nota: m.nota || '',
+    })),
+    ...(datos.egresos || []).map((m) => ({
+      fecha: m.fecha,
+      tipo: 'Egreso',
+      categoria: catsEgr.get(m.categoriaId) || 'Sin categoría',
+      monto: m.monto,
+      persona: etiquetaPersona(m.persona),
+      nota: m.nota || '',
+    })),
+  ].sort((a, b) => {
+    if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1;
+    if (a.tipo !== b.tipo) return a.tipo === 'Ingreso' ? -1 : 1;
+    return 0;
+  });
+
+  const filas = [['Fecha', 'Tipo', 'Categoría', 'Monto', 'Persona', 'Nota']];
+  for (const m of movimientos) {
+    filas.push([m.fecha, m.tipo, m.categoria, (m.monto / 100).toFixed(2), m.persona, m.nota]);
+  }
+
+  return filas.map((fila) => fila.map(campoCSV).join(',')).join('\r\n') + '\r\n';
 }
 
 // ---------------------------------------------------------------------------
@@ -723,6 +976,12 @@ export function eliminarCategoria(datos, categoriaId, tipo) {
   const cat = categorias.find((c) => c.id === categoriaId);
   if (!cat) {
     throw new Error('Categoría no encontrada.');
+  }
+
+  // Si un fondo de ahorro usa esta categoría, no se puede eliminar:
+  // el fondo dejaría de tener sentido o sumaría egresos ajenos.
+  if (!esIngreso && (datos.fondos || []).some((f) => f.categoriaId === categoriaId)) {
+    throw new Error('No se puede eliminar: hay un fondo vinculado a esta categoría.');
   }
 
   // No eliminar categorías del sistema (excepto si no es "Otros" pero es sistema)
@@ -833,10 +1092,23 @@ export function validarRespaldo(content) {
   }
 
   // Validar arrays
-  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes'];
+  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes', 'fondos'];
   for (const campo of camposArray) {
     if (datos[campo] !== undefined && !Array.isArray(datos[campo])) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
+    }
+  }
+
+  // Validar fondos (si vienen)
+  for (const fondo of datos.fondos || []) {
+    if (!fondo || typeof fondo !== 'object' || typeof fondo.nombre !== 'string' || !fondo.nombre.trim()) {
+      return { valido: false, error: 'Un fondo no tiene un nombre válido.' };
+    }
+    if (!Number.isInteger(fondo.objetivo) || fondo.objetivo <= 0) {
+      return { valido: false, error: `Un fondo tiene un objetivo inválido: ${fondo.objetivo}` };
+    }
+    if (fondo.saldoInicial !== undefined && (!Number.isInteger(fondo.saldoInicial) || fondo.saldoInicial < 0)) {
+      return { valido: false, error: 'Un fondo tiene un saldo inicial inválido.' };
     }
   }
 
@@ -962,6 +1234,7 @@ export function fusionarDatos(actuales, importados) {
   const egresosActuales = idSet(actuales.egresos || []);
   const pendientesActuales = idSet(actuales.pendientes || []);
   const reglasActuales = idSet(actuales.reglasRecurrentes || []);
+  const fondosActuales = idSet(actuales.fondos || []);
   const categoriasIngresosActuales = idSet(actuales.categoriasIngresos || []);
   const categoriasEgresosActuales = idSet(actuales.categoriasEgresos || []);
 
@@ -997,6 +1270,7 @@ export function fusionarDatos(actuales, importados) {
   const nuevosEgresos = fusionarMapa(egresosActuales, importados.egresos || []);
   const nuevosPendientes = fusionarMapa(pendientesActuales, importados.pendientes || []);
   const nuevasReglas = fusionarMapa(reglasActuales, importados.reglasRecurrentes || []);
+  const nuevosFondos = fusionarMapa(fondosActuales, importados.fondos || []);
   const nuevasCatsIngresos = fusionarMapa(categoriasIngresosActuales, importados.categoriasIngresos || []);
   const nuevasCatsEgresos = fusionarMapa(categoriasEgresosActuales, importados.categoriasEgresos || []);
 
@@ -1007,6 +1281,7 @@ export function fusionarDatos(actuales, importados) {
     egresos: nuevosEgresos,
     pendientes: nuevosPendientes,
     reglasRecurrentes: nuevasReglas,
+    fondos: nuevosFondos,
     categoriasIngresos: nuevasCatsIngresos,
     categoriasEgresos: nuevasCatsEgresos,
   };
@@ -1122,6 +1397,21 @@ export function validarDatosGuardados(datos) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
     }
   }
+  // v1 no tiene fondos; se permite undefined y migrar() lo completa.
+  if (datos.fondos !== undefined && !Array.isArray(datos.fondos)) {
+    return { valido: false, error: 'El campo "fondos" debe ser una lista.' };
+  }
+  for (const fondo of datos.fondos || []) {
+    if (!fondo || typeof fondo !== 'object' || typeof fondo.nombre !== 'string' || !fondo.nombre.trim()) {
+      return { valido: false, error: 'Un fondo no tiene un nombre válido.' };
+    }
+    if (!Number.isInteger(fondo.objetivo) || fondo.objetivo <= 0) {
+      return { valido: false, error: 'Un fondo tiene un objetivo inválido.' };
+    }
+    if (fondo.saldoInicial !== undefined && (!Number.isInteger(fondo.saldoInicial) || fondo.saldoInicial < 0)) {
+      return { valido: false, error: 'Un fondo tiene un saldo inicial inválido.' };
+    }
+  }
 
   const fechaPattern = /^\d{4}-\d{2}-\d{2}$/;
   for (const ingreso of datos.ingresos) {
@@ -1148,12 +1438,13 @@ export function validarDatosGuardados(datos) {
  * Cuenta los registros de un documento, para mostrar un resumen del respaldo.
  */
 export function contarRegistros(datos) {
-  if (!datos) return { ingresos: 0, egresos: 0, pendientes: 0, reglas: 0, total: 0 };
+  if (!datos) return { ingresos: 0, egresos: 0, pendientes: 0, reglas: 0, fondos: 0, total: 0 };
   const ingresos = datos.ingresos?.length || 0;
   const egresos = datos.egresos?.length || 0;
   const pendientes = datos.pendientes?.length || 0;
   const reglas = datos.reglasRecurrentes?.length || 0;
-  return { ingresos, egresos, pendientes, reglas, total: ingresos + egresos + pendientes };
+  const fondos = datos.fondos?.length || 0;
+  return { ingresos, egresos, pendientes, reglas, fondos, total: ingresos + egresos + pendientes };
 }
 
 /**
@@ -1209,6 +1500,7 @@ export function crearDatosDemo(moneda = 'MXN', hoy = hoyLocal(), ahora = new Dat
     fecha: sumarDias(hoy, -3),
     categoriaId: 'cat-ing-trabajo',
     nota: 'Pago semanal',
+    persona: 'el',
   }, { ...opciones, id: 'demo-ingreso-1' }));
 
   datos.egresos.push(
@@ -1217,18 +1509,21 @@ export function crearDatosDemo(moneda = 'MXN', hoy = hoyLocal(), ahora = new Dat
       fecha: sumarDias(hoy, -1),
       categoriaId: 'cat-egr-alimentacion',
       nota: 'Súper',
+      persona: 'comun',
     }, { ...opciones, id: 'demo-egreso-1' }),
     crearEgreso({
       monto: 30000,
       fecha: sumarDias(hoy, -2),
       categoriaId: 'cat-egr-transporte',
       nota: 'Gasolina',
+      persona: 'el',
     }, { ...opciones, id: 'demo-egreso-2' }),
     crearEgreso({
       monto: 120000,
       fecha: sumarDias(hoy, -5),
       categoriaId: 'cat-egr-servicios',
       nota: 'Luz',
+      persona: 'ella',
     }, { ...opciones, id: 'demo-egreso-3' })
   );
 
@@ -1238,6 +1533,15 @@ export function crearDatosDemo(moneda = 'MXN', hoy = hoyLocal(), ahora = new Dat
     fechaLimite: sumarDias(hoy, 3),
     nota: 'Este es un pendiente de ejemplo',
   }, { ...opciones, id: 'demo-pendiente-1' }));
+
+  datos.fondos.push(crearFondo({
+    nombre: 'Fondo de emergencia',
+    categoriaId: 'cat-egr-ahorro',
+    saldoInicial: 150000,
+    objetivo: 300000,
+    fechaObjetivo: sumarDias(hoy, 180),
+    nota: 'Ejemplo: cada egreso en «Ahorro» suma a este fondo.',
+  }, { ...opciones, id: 'demo-fondo-1' }));
 
   return datos;
 }

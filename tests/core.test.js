@@ -12,6 +12,7 @@ import {
   CATEGORIAS_INGRESOS_DEFAULT,
   CATEGORIAS_EGRESOS_DEFAULT,
   idOtros,
+  VERSION_ESQUEMA,
   crearDatosVacios,
   migrar,
   crearIngreso,
@@ -636,18 +637,20 @@ test('crearPendiente: permite fecha futura', () => {
 
 test('migrar: datos nulos crean estructura vacía', () => {
   const resultado = migrar(null);
-  assert.equal(resultado.version, 1);
+  assert.equal(resultado.version, VERSION_ESQUEMA);
   assert.ok(Array.isArray(resultado.ingresos));
   assert.ok(Array.isArray(resultado.categoriasIngresos));
+  assert.ok(Array.isArray(resultado.fondos));
 });
 
 test('migrar: completa campos faltantes', () => {
   const datos = { version: 0, ingresos: [] };
   const resultado = migrar(datos);
-  assert.equal(resultado.version, 1);
+  assert.equal(resultado.version, VERSION_ESQUEMA);
   assert.ok(resultado.configuracion);
   assert.ok(resultado.categoriasIngresos);
   assert.ok(resultado.categoriasEgresos);
+  assert.deepEqual(resultado.fondos, []);
 });
 
 // ---------------------------------------------------------------------------

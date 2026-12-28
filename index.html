@@ -79,6 +79,10 @@
           <span class="nav-icon" aria-hidden="true">💸</span>
           <span class="nav-label">Egresos</span>
         </button>
+        <button class="nav-tab" data-view="fondos" aria-label="Fondos">
+          <span class="nav-icon" aria-hidden="true">🎯</span>
+          <span class="nav-label">Fondos</span>
+        </button>
         <button class="nav-tab" data-view="pendientes" aria-label="Pendientes">
           <span class="nav-icon" aria-hidden="true">✅</span>
           <span class="nav-label">Pendientes</span>
@@ -144,6 +148,12 @@
         </div>
       </section>
 
+      <!-- Resumen por persona -->
+      <section class="personas-section" aria-label="Resumen por persona">
+        <h3>Por persona este mes</h3>
+        <div id="personas-resumen" class="personas-grid"></div>
+      </section>
+
       <!-- Cierre semanal -->
       <section class="week-section" aria-labelledby="week-title">
         <div class="section-header">
@@ -188,6 +198,18 @@
         </div>
       </section>
 
+      <!-- Fondos -->
+      <section class="fondos-dashboard-section" aria-label="Fondos">
+        <div class="section-header">
+          <h3>Tus fondos</h3>
+          <button class="btn btn-link" data-goto="fondos">Ver todos</button>
+        </div>
+        <div id="fondos-dashboard-list" class="fondos-list"></div>
+        <div id="fondos-dashboard-empty" class="empty-state hidden">
+          <p>Aún no tienes fondos. Crea uno en la pestaña Fondos.</p>
+        </div>
+      </section>
+
       <!-- Próximos pendientes -->
       <section class="upcoming-section" aria-label="Próximos pendientes">
         <div class="section-header">
@@ -201,11 +223,14 @@
       </section>
 
       <!-- Próximos recurrentes -->
-      <section class="upcoming-section" aria-label="Ingresos recurrentes próximos">
-        <h3>Próximos ingresos recurrentes</h3>
+      <section class="upcoming-section" aria-label="Movimientos recurrentes próximos">
+        <div class="section-header">
+          <h3>Próximos movimientos recurrentes</h3>
+          <button class="btn btn-link" id="recurrentes-manage-btn" type="button">Administrar</button>
+        </div>
         <ul id="recurrentes-proximos-list" class="upcoming-list"></ul>
         <div id="recurrentes-proximos-empty" class="empty-state hidden">
-          <p>No hay ingresos recurrentes próximos.</p>
+          <p>No hay movimientos recurrentes próximos.</p>
         </div>
       </section>
 
@@ -253,6 +278,15 @@
             <!-- Se llena dinámicamente -->
           </select>
           <span class="form-error" id="ingreso-categoria-error" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="ingreso-persona">¿De quién es?</label>
+          <select id="ingreso-persona">
+            <option value="comun">Común</option>
+            <option value="el">Él</option>
+            <option value="ella">Ella</option>
+          </select>
         </div>
 
         <div class="form-group">
@@ -333,8 +367,27 @@
         </div>
 
         <div class="form-group">
+          <label for="egreso-persona">¿Quién pagó?</label>
+          <select id="egreso-persona">
+            <option value="comun">Común</option>
+            <option value="el">Él</option>
+            <option value="ella">Ella</option>
+          </select>
+        </div>
+
+        <div class="form-group">
           <label for="egreso-nota">Nota</label>
           <input type="text" id="egreso-nota" placeholder="Ej: Supermercado" maxlength="100">
+        </div>
+
+        <div class="form-group">
+          <label for="egreso-frecuencia">Frecuencia</label>
+          <select id="egreso-frecuencia">
+            <option value="unico">Único</option>
+            <option value="semanal">Semanal</option>
+            <option value="quincenal">Quincenal</option>
+            <option value="mensual">Mensual</option>
+          </select>
         </div>
 
         <div class="form-actions">
@@ -360,6 +413,66 @@
       <div id="egresos-empty" class="empty-state hidden">
         <p>Aún no tienes egresos este mes.</p>
         <button class="btn btn-primary" id="egresos-empty-add">Agregar el primero</button>
+      </div>
+    </main>
+
+    <!-- ================================================================= -->
+    <!-- Vista: Fondos (metas de ahorro vinculadas a una categoría)        -->
+    <!-- ================================================================= -->
+    <main id="view-fondos" class="view">
+      <div class="view-header">
+        <h2>Fondos</h2>
+        <button class="btn btn-primary btn-add" id="add-fondo-btn" aria-label="Agregar fondo">
+          + Nuevo fondo
+        </button>
+      </div>
+
+      <p class="fondos-hint">Un fondo mide tu avance hacia una meta: suma el saldo inicial más todos los egresos de la categoría que elijas (por ejemplo, «Ahorro Japón»). Cada vez que registres un ahorro en esa categoría, el fondo sube solo.</p>
+
+      <form id="fondo-form" class="entry-form hidden" aria-label="Formulario de fondo">
+        <input type="hidden" id="fondo-id">
+
+        <div class="form-group">
+          <label for="fondo-nombre">Nombre</label>
+          <input type="text" id="fondo-nombre" placeholder="Ej: Fondo Japón" maxlength="60" required>
+        </div>
+
+        <div class="form-group">
+          <label for="fondo-categoria">Categoría de egreso que lo alimenta</label>
+          <select id="fondo-categoria" required></select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fondo-saldo">Saldo inicial</label>
+            <input type="text" id="fondo-saldo" inputmode="decimal" placeholder="0.00">
+          </div>
+          <div class="form-group">
+            <label for="fondo-objetivo">Meta</label>
+            <input type="text" id="fondo-objetivo" inputmode="decimal" placeholder="0.00" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="fondo-fecha">Fecha meta (opcional)</label>
+          <input type="date" id="fondo-fecha">
+        </div>
+
+        <div class="form-group">
+          <label for="fondo-nota">Nota</label>
+          <input type="text" id="fondo-nota" placeholder="Detalles de la meta" maxlength="120">
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="button" class="btn btn-secondary" data-cancel>Cancelar</button>
+        </div>
+      </form>
+
+      <div id="fondos-list" class="fondos-list"></div>
+      <div id="fondos-empty" class="empty-state hidden">
+        <p>Aún no tienes fondos. Crea uno para seguir tu meta de ahorro.</p>
+        <button class="btn btn-primary" id="fondos-empty-add">Crear el primero</button>
       </div>
     </main>
 
@@ -453,6 +566,20 @@
     </div>
 
     <!-- ================================================================= -->
+    <!-- Diálogo de movimientos recurrentes                                 -->
+    <!-- ================================================================= -->
+    <div id="recurrentes-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="recurrentes-title">
+      <div class="dialog-card dialog-card-wide">
+        <h3 id="recurrentes-title">Movimientos recurrentes</h3>
+        <p class="dialog-detail">Se registran solos al abrir la app. Puedes pausarlos o eliminarlos; los movimientos ya registrados se conservan.</p>
+        <div id="recurrentes-list" class="recurrentes-list"></div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-primary" id="recurrentes-close">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
     <!-- Menú de opciones (para cada item de la lista)                     -->
     <!-- ================================================================= -->
     <div id="options-menu" class="options-menu hidden" role="menu">
@@ -476,6 +603,7 @@
       <button class="settings-menu-item" data-action="moneda" role="menuitem">Moneda</button>
       <button class="settings-menu-item" data-action="tema" role="menuitem">Tema</button>
       <button class="settings-menu-item" data-action="exportar" role="menuitem">Exportar datos</button>
+      <button class="settings-menu-item" data-action="exportar-csv" role="menuitem">Exportar CSV (Excel)</button>
       <button class="settings-menu-item" data-action="importar" role="menuitem">Importar datos</button>
       <button class="settings-menu-item" data-action="probar-respaldo" role="menuitem">Probar un respaldo</button>
       <p id="backup-status" class="settings-status"></p>
@@ -499,6 +627,12 @@
         <div class="quick-toggle" role="group" aria-label="Tipo de movimiento">
           <button type="button" data-quick-tipo="egreso" class="active" aria-pressed="true">Gasto</button>
           <button type="button" data-quick-tipo="ingreso" aria-pressed="false">Ingreso</button>
+        </div>
+
+        <div class="quick-toggle quick-persona" role="group" aria-label="¿Quién?">
+          <button type="button" data-quick-persona="comun" class="active" aria-pressed="true">Común</button>
+          <button type="button" data-quick-persona="el" aria-pressed="false">Él</button>
+          <button type="button" data-quick-persona="ella" aria-pressed="false">Ella</button>
         </div>
 
         <form id="quick-form">

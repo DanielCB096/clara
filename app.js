@@ -19,6 +19,9 @@ import {
   CATEGORIAS_INGRESOS_DEFAULT,
   CATEGORIAS_EGRESOS_DEFAULT,
   idOtros,
+  PERSONAS,
+  etiquetaPersona,
+  normalizarPersona,
   crearDatosVacios,
   migrar,
   // Creación
@@ -39,6 +42,11 @@ import {
   calcularOcurrencias,
   generarRecurrentesPendientes,
   proximasOcurrencias,
+  // Pareja, fondos y CSV
+  resumenPorPersona,
+  crearFondo,
+  calcularFondos,
+  generarCSV,
   // Categorías
   eliminarCategoria,
   // Importar/exportar
@@ -137,9 +145,15 @@ let filtroEstadoPendientes = 'pendiente';
 let editandoIngresoId = null;
 let editandoEgresoId = null;
 let editandoPendienteId = null;
+let editandoFondoId = null;
 let opcionesMenuTarget = null; // { id, tipo }
 let quickTipo = 'egreso';
 let quickCategoriaId = null;
+let quickPersona = 'comun';
+
+const escaparHTML = (valor) => String(valor ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
 
 // ============================================================================
 // Referencias DOM
@@ -407,6 +421,7 @@ function renderizar() {
   if (vistaActual === 'dashboard') renderizarDashboard(moneda);
   else if (vistaActual === 'ingresos') renderizarIngresos(moneda);
   else if (vistaActual === 'egresos') renderizarEgresos(moneda);
+  else if (vistaActual === 'fondos') renderizarFondos(moneda);
   else if (vistaActual === 'pendientes') renderizarPendientes();
 }
 
@@ -439,6 +454,9 @@ function renderizarDashboard(moneda) {
     netoEl.textContent = formatearMonto(0, moneda);
     totalContainer.className = 'balance-total zero';
   }
+
+  // Resumen por persona del mes
+  renderizarPersonas(moneda);
 
   // Gastos por categoría usando resumenPresupuestos
   const resumen = resumenPresupuestos(
@@ -522,11 +540,14 @@ function renderizarDashboard(moneda) {
   } else {
     recEmpty.classList.add('hidden');
     recList.innerHTML = proximos.map((p) => {
-      const cat = datos.categoriasIngresos.find((c) => c.id === p.categoriaId);
+      const esEgreso = p.tipo === 'egreso';
+      const cats = esEgreso ? datos.categoriasEgresos : datos.categoriasIngresos;
+      const cat = cats.find((c) => c.id === p.categoriaId);
       const catNombre = cat ? cat.nombre : '';
+      const signo = esEgreso ? '−' : '+';
       return `<li>
-        <span>${p.nota || catNombre}</span>
-        <span class="upcoming-amount">${formatearMonto(p.monto, moneda)}</span>
+        <span>${p.nota || catNombre} · ${etiquetaPersona(p.persona)}</span>
+        <span class="upcoming-amount ${esEgreso ? 'expense' : 'income'}">${signo}${formatearMonto(p.monto, moneda)}</span>
         <span class="upcoming-date">${formatearFecha(p.fecha)}</span>
       </li>`;
     }).join('');
@@ -536,8 +557,32 @@ function renderizarDashboard(moneda) {
   const tieneDatos = datos.ingresos.length > 0 || datos.egresos.length > 0;
   $('#dashboard-empty').classList.toggle('hidden', tieneDatos);
 
+  // Fondos en el dashboard
+  renderizarFondosDashboard(moneda);
+
   // Cierre semanal (solo lectura)
   renderizarSemana(moneda, hoy);
+}
+
+function renderizarPersonas(moneda) {
+  const cont = $('#personas-resumen');
+  if (!cont) return;
+
+  const filas = resumenPorPersona(datos, mesActual);
+  cont.innerHTML = filas.map((p) => {
+    const balance = p.balance;
+    const balanceTexto = balance < 0
+      ? '−' + formatearMonto(Math.abs(balance), moneda)
+      : formatearMonto(balance, moneda);
+    return `
+      <div class="persona-card persona-${p.persona}">
+        <span class="persona-name">${p.nombre}</span>
+        <span class="persona-row"><span>Ingresos</span><strong class="persona-income">${formatearMonto(p.ingresos, moneda)}</strong></span>
+        <span class="persona-row"><span>Egresos</span><strong class="persona-expense">${formatearMonto(p.egresos, moneda)}</strong></span>
+        <span class="persona-row persona-balance ${balance < 0 ? 'negative' : 'positive'}"><span>Balance</span><strong>${balanceTexto}</strong></span>
+      </div>
+    `;
+  }).join('');
 }
 
 function renderizarSemana(moneda, hoy) {
@@ -649,11 +694,13 @@ function renderizarIngresos(moneda) {
       const cat = datos.categoriasIngresos.find((c) => c.id === ing.categoriaId);
       const catNombre = cat ? cat.nombre : '';
       const catColor = cat ? cat.color : '#757575';
+      const persona = normalizarPersona(ing.persona);
       return `
         <li class="entry-item">
           <div class="entry-item-amount income">+${formatearMonto(ing.monto, moneda)}</div>
           <div class="entry-item-details">
             <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${catNombre}</span>
+            <span class="entry-item-persona persona-${persona}">${etiquetaPersona(persona)}</span>
             ${ing.nota ? `<span class="entry-item-note">${ing.nota}</span>` : ''}
             <span class="entry-item-date">${formatearFecha(ing.fecha)}</span>
           </div>
@@ -704,11 +751,13 @@ function renderizarEgresos(moneda) {
       const cat = datos.categoriasEgresos.find((c) => c.id === egr.categoriaId);
       const catNombre = cat ? cat.nombre : '';
       const catColor = cat ? cat.color : '#757575';
+      const persona = normalizarPersona(egr.persona);
       return `
         <li class="entry-item">
           <div class="entry-item-amount expense">−${formatearMonto(egr.monto, moneda)}</div>
           <div class="entry-item-details">
             <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${catNombre}</span>
+            <span class="entry-item-persona persona-${persona}">${etiquetaPersona(persona)}</span>
             ${egr.nota ? `<span class="entry-item-note">${egr.nota}</span>` : ''}
             <span class="entry-item-date">${formatearFecha(egr.fecha)}</span>
           </div>
@@ -765,6 +814,275 @@ function renderizarPendientes() {
       `;
     }).join('');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Fondos
+// ---------------------------------------------------------------------------
+
+function tarjetaFondo(f, moneda, compacta = false) {
+  const cat = datos.categoriasEgresos.find((c) => c.id === f.categoriaId);
+  const catNombre = cat ? cat.nombre : 'Sin categoría';
+  const catColor = cat ? cat.color : '#757575';
+  const faltanteTexto = f.completo ? '¡Meta cumplida!' : 'Faltan ' + formatearMonto(f.faltante, moneda);
+  let metaTexto = '';
+  if (f.fechaObjetivo) {
+    metaTexto = `Meta: ${formatearFecha(f.fechaObjetivo)}`;
+    if (!f.completo && f.mesesRestantes > 0) {
+      metaTexto += ` · ${f.mesesRestantes} ${f.mesesRestantes === 1 ? 'mes' : 'meses'} · sugerido ${formatearMonto(f.sugeridoMensual, moneda)}/mes`;
+    }
+  } else if (!f.completo) {
+    metaTexto = `Sin fecha · sugerido ${formatearMonto(f.sugeridoMensual, moneda)}/mes`;
+  }
+
+  return `
+    <div class="fondo-card ${compacta ? 'fondo-card-compacta' : ''}">
+      <div class="fondo-head">
+        <div class="fondo-title">
+          <strong>${escaparHTML(f.nombre)}</strong>
+          <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${escaparHTML(catNombre)}</span>
+        </div>
+        <span class="fondo-pct">${f.porcentaje}%</span>
+      </div>
+      <div class="budget-bar-container">
+        <div class="budget-bar ok" style="width:${f.porcentaje}%"></div>
+      </div>
+      <div class="fondo-stats">
+        <span><strong>${formatearMonto(f.actual, moneda)}</strong> de ${formatearMonto(f.objetivo, moneda)}</span>
+        <span>${faltanteTexto}</span>
+      </div>
+      ${metaTexto ? `<p class="fondo-meta">${metaTexto}</p>` : ''}
+      ${f.nota ? `<p class="fondo-nota">${escaparHTML(f.nota)}</p>` : ''}
+      ${compacta ? '' : `
+        <div class="fondo-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-fondo-edit="${f.id}">Editar</button>
+          <button type="button" class="btn btn-link" data-fondo-delete="${f.id}">Eliminar</button>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+function renderizarFondosDashboard(moneda) {
+  const cont = $('#fondos-dashboard-list');
+  const vacio = $('#fondos-dashboard-empty');
+  if (!cont || !vacio) return;
+
+  const fondos = calcularFondos(datos, hoyLocal());
+  if (fondos.length === 0) {
+    cont.innerHTML = '';
+    vacio.classList.remove('hidden');
+    return;
+  }
+  vacio.classList.add('hidden');
+  cont.innerHTML = fondos.map((f) => tarjetaFondo(f, moneda, true)).join('');
+}
+
+function renderizarFondos(moneda) {
+  const select = $('#fondo-categoria');
+  if (select) {
+    const valorPrevio = select.value;
+    select.innerHTML = datos.categoriasEgresos.map((c) =>
+      `<option value="${c.id}">${escaparHTML(c.nombre)}</option>`
+    ).join('');
+    if (valorPrevio && datos.categoriasEgresos.some((c) => c.id === valorPrevio)) {
+      select.value = valorPrevio;
+    }
+  }
+
+  const fondos = calcularFondos(datos, hoyLocal());
+  const lista = $('#fondos-list');
+  const vacio = $('#fondos-empty');
+  if (fondos.length === 0) {
+    lista.innerHTML = '';
+    vacio.classList.remove('hidden');
+  } else {
+    vacio.classList.add('hidden');
+    lista.innerHTML = fondos.map((f) => tarjetaFondo(f, moneda)).join('');
+  }
+}
+
+function abrirFormFondo(editId = null) {
+  const form = $('#fondo-form');
+  const select = $('#fondo-categoria');
+  select.innerHTML = datos.categoriasEgresos.map((c) =>
+    `<option value="${c.id}">${escaparHTML(c.nombre)}</option>`
+  ).join('');
+
+  if (editId) {
+    const fondo = (datos.fondos || []).find((f) => f.id === editId);
+    if (!fondo) return;
+    editandoFondoId = editId;
+    $('#fondo-id').value = fondo.id;
+    $('#fondo-nombre').value = fondo.nombre;
+    select.value = fondo.categoriaId;
+    $('#fondo-saldo').value = fondo.saldoInicial ? (fondo.saldoInicial / 100).toString() : '';
+    $('#fondo-objetivo').value = (fondo.objetivo / 100).toString();
+    $('#fondo-fecha').value = fondo.fechaObjetivo || '';
+    $('#fondo-nota').value = fondo.nota || '';
+  } else {
+    editandoFondoId = null;
+    $('#fondo-id').value = '';
+    $('#fondo-nombre').value = '';
+    const vinculadas = new Set((datos.fondos || []).map((f) => f.categoriaId));
+    const candidata = datos.categoriasEgresos.find((c) => /ahorro/i.test(c.nombre) && !vinculadas.has(c.id))
+      || datos.categoriasEgresos.find((c) => !vinculadas.has(c.id))
+      || datos.categoriasEgresos[0];
+    select.value = candidata ? candidata.id : '';
+    $('#fondo-saldo').value = '';
+    $('#fondo-objetivo').value = '';
+    $('#fondo-fecha').value = '';
+    $('#fondo-nota').value = '';
+  }
+
+  form.classList.remove('hidden');
+  $('#fondo-nombre').focus();
+}
+
+function manejarFormFondo(e) {
+  e.preventDefault();
+
+  const nombre = $('#fondo-nombre').value.trim();
+  const categoriaId = $('#fondo-categoria').value;
+  const objetivo = aCentavos($('#fondo-objetivo').value);
+  const saldoTexto = $('#fondo-saldo').value.trim();
+  const saldo = (saldoTexto === '' || saldoTexto === '0') ? 0 : aCentavos(saldoTexto);
+  const fechaObjetivo = $('#fondo-fecha').value;
+  const nota = $('#fondo-nota').value.trim();
+
+  if (!nombre) { showToast('Ponle nombre al fondo.'); return; }
+  if (!categoriaId) { showToast('Elige una categoría.'); return; }
+  if (!objetivo) { showToast('La meta debe ser un monto mayor a 0.'); return; }
+  if (saldo === null) { showToast('El saldo inicial no es válido.'); return; }
+
+  const duplicado = (datos.fondos || []).some((f) => f.categoriaId === categoriaId && f.id !== editandoFondoId);
+  if (duplicado) {
+    showToast('Esa categoría ya está vinculada a otro fondo.');
+    return;
+  }
+
+  try {
+    if (editandoFondoId) {
+      const idx = datos.fondos.findIndex((f) => f.id === editandoFondoId);
+      if (idx === -1) return;
+      datos.fondos[idx] = {
+        ...datos.fondos[idx],
+        nombre,
+        categoriaId,
+        saldoInicial: saldo,
+        objetivo,
+        fechaObjetivo,
+        nota,
+        actualizadoEn: new Date().toISOString(),
+      };
+      showToast('Fondo actualizado');
+    } else {
+      datos.fondos.push(crearFondo({ nombre, categoriaId, saldoInicial: saldo, objetivo, fechaObjetivo, nota }));
+      showToast('Fondo creado');
+    }
+  } catch (err) {
+    showToast(err.message);
+    return;
+  }
+
+  guardar(datos);
+  $('#fondo-form').classList.add('hidden');
+  editandoFondoId = null;
+  renderizar();
+}
+
+function confirmarEliminarFondo(id) {
+  const fondo = (datos.fondos || []).find((f) => f.id === id);
+  if (!fondo) return;
+
+  $('#confirm-title').textContent = '¿Eliminar el fondo?';
+  $('#confirm-message').textContent = `Se eliminará «${fondo.nombre}». Los movimientos y la categoría se conservan.`;
+  $('#confirm-dialog').classList.remove('hidden');
+  window._confirmCallback = () => {
+    datos.fondos = (datos.fondos || []).filter((f) => f.id !== id);
+    guardar(datos);
+    renderizar();
+    showToast('Fondo eliminado');
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Reglas recurrentes (administrar)
+// ---------------------------------------------------------------------------
+
+function renderizarListaReglas() {
+  const cont = $('#recurrentes-list');
+  if (!cont) return;
+  const moneda = datos.configuracion.moneda;
+  const reglas = datos.reglasRecurrentes || [];
+
+  if (reglas.length === 0) {
+    cont.innerHTML = '<p class="empty-state">No hay reglas recurrentes. Activa «Frecuencia» al crear un ingreso o egreso.</p>';
+    return;
+  }
+
+  cont.innerHTML = reglas.map((r) => {
+    const esEgreso = r.tipo === 'egreso';
+    const cats = esEgreso ? datos.categoriasEgresos : datos.categoriasIngresos;
+    const cat = cats.find((c) => c.id === r.categoriaId);
+    const frecuencia = r.frecuencia === 'semanal' ? 'Semanal' : r.frecuencia === 'quincenal' ? 'Quincenal' : 'Mensual';
+    const detalle = [
+      cat ? cat.nombre : 'Sin categoría',
+      frecuencia,
+      etiquetaPersona(r.persona),
+      r.nota || '',
+    ].filter(Boolean).join(' · ');
+
+    return `
+      <div class="regla-item ${r.activa ? '' : 'pausada'}">
+        <div class="regla-info">
+          <strong class="${esEgreso ? 'regla-egreso' : 'regla-ingreso'}">${esEgreso ? '−' : '+'}${formatearMonto(r.monto, moneda)}</strong>
+          <span>${escaparHTML(detalle)}</span>
+          <span class="regla-estado">${r.activa ? 'Activa' : 'Pausada'}</span>
+        </div>
+        <div class="regla-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-regla-toggle="${r.id}">${r.activa ? 'Pausar' : 'Activar'}</button>
+          <button type="button" class="btn btn-link" data-regla-delete="${r.id}">Eliminar</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function abrirDialogRecurrentes() {
+  renderizarListaReglas();
+  $('#recurrentes-dialog').classList.remove('hidden');
+}
+
+function cerrarDialogRecurrentes() {
+  $('#recurrentes-dialog').classList.add('hidden');
+}
+
+function alternarRegla(id) {
+  const regla = (datos.reglasRecurrentes || []).find((r) => r.id === id);
+  if (!regla) return;
+  regla.activa = !regla.activa;
+  regla.actualizadoEn = new Date().toISOString();
+  guardar(datos);
+  renderizarListaReglas();
+  renderizar();
+  showToast(regla.activa ? 'Regla activada' : 'Regla pausada');
+}
+
+function confirmarEliminarRegla(id) {
+  const regla = (datos.reglasRecurrentes || []).find((r) => r.id === id);
+  if (!regla) return;
+
+  $('#confirm-title').textContent = '¿Eliminar la regla recurrente?';
+  $('#confirm-message').textContent = 'Los movimientos ya registrados se conservan; la regla dejará de generar nuevos.';
+  $('#confirm-dialog').classList.remove('hidden');
+  window._confirmCallback = () => {
+    datos.reglasRecurrentes = (datos.reglasRecurrentes || []).filter((r) => r.id !== id);
+    guardar(datos);
+    renderizarListaReglas();
+    renderizar();
+    showToast('Regla eliminada');
+  };
 }
 
 // ============================================================================
@@ -862,15 +1180,42 @@ function conectarEventos() {
     actualizarQuick();
   });
 
+  // ¿Quién? en la captura rápida
+  $$('#quick-sheet [data-quick-persona]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      quickPersona = btn.dataset.quickPersona;
+      actualizarQuick();
+    });
+  });
+
   // Botones agregar desde estado vacío
   $('#ingresos-empty-add').addEventListener('click', () => abrirFormIngreso());
   $('#egresos-empty-add').addEventListener('click', () => abrirFormEgreso());
   $('#pendientes-empty-add').addEventListener('click', () => abrirFormPendiente());
+  $('#add-fondo-btn').addEventListener('click', () => abrirFormFondo());
+  $('#fondos-empty-add').addEventListener('click', () => abrirFormFondo());
 
   // Formularios
   $('#ingreso-form').addEventListener('submit', (e) => manejarFormIngreso(e));
   $('#egreso-form').addEventListener('submit', (e) => manejarFormEgreso(e));
   $('#pendiente-form').addEventListener('submit', (e) => manejarFormPendiente(e));
+  $('#fondo-form').addEventListener('submit', (e) => manejarFormFondo(e));
+
+  // Movimientos recurrentes: administrar
+  $('#recurrentes-manage-btn').addEventListener('click', abrirDialogRecurrentes);
+  $('#recurrentes-close').addEventListener('click', cerrarDialogRecurrentes);
+  $('#recurrentes-dialog').addEventListener('click', (e) => {
+    if (e.target.id === 'recurrentes-dialog') cerrarDialogRecurrentes();
+  });
+  $('#recurrentes-list').addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-regla-toggle]');
+    if (toggle) {
+      alternarRegla(toggle.dataset.reglaToggle);
+      return;
+    }
+    const eliminar = e.target.closest('[data-regla-delete]');
+    if (eliminar) confirmarEliminarRegla(eliminar.dataset.reglaDelete);
+  });
 
   // Botones cancelar en formularios
   $$('[data-cancel]').forEach((btn) => {
@@ -913,6 +1258,18 @@ function conectarEventos() {
     const budgetEdit = e.target.closest('[data-cat-id]');
     if (budgetEdit) {
       abrirDialogPresupuesto(budgetEdit.dataset.catId);
+      return;
+    }
+
+    // Fondos: editar / eliminar
+    const fondoEdit = e.target.closest('[data-fondo-edit]');
+    if (fondoEdit) {
+      abrirFormFondo(fondoEdit.dataset.fondoEdit);
+      return;
+    }
+    const fondoDelete = e.target.closest('[data-fondo-delete]');
+    if (fondoDelete) {
+      confirmarEliminarFondo(fondoDelete.dataset.fondoDelete);
       return;
     }
 
@@ -1001,6 +1358,7 @@ function conectarEventos() {
       if (action === 'moneda') cambiarMoneda();
       else if (action === 'tema') cambiarTema();
       else if (action === 'exportar') exportarDatos();
+      else if (action === 'exportar-csv') exportarCSV();
       else if (action === 'importar') $('#import-file').click();
       else if (action === 'probar-respaldo') $('#verify-file').click();
     });
@@ -1051,6 +1409,7 @@ function conectarEventos() {
       cerrarDialogPresupuesto();
       cerrarDialogoExportar();
       cerrarDialogoVerificacion();
+      cerrarDialogRecurrentes();
       cerrarQuick();
     }
   });
@@ -1063,6 +1422,7 @@ function conectarEventos() {
 function abrirQuick(tipo = 'egreso') {
   quickTipo = tipo;
   quickCategoriaId = null;
+  quickPersona = 'comun';
 
   $('#quick-monto').value = '';
   $('#quick-nota').value = '';
@@ -1078,6 +1438,12 @@ function cerrarQuick() {
 function actualizarQuick() {
   $$('#quick-sheet [data-quick-tipo]').forEach((btn) => {
     const activo = btn.dataset.quickTipo === quickTipo;
+    btn.classList.toggle('active', activo);
+    btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
+  });
+
+  $$('#quick-sheet [data-quick-persona]').forEach((btn) => {
+    const activo = btn.dataset.quickPersona === quickPersona;
     btn.classList.toggle('active', activo);
     btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
   });
@@ -1119,6 +1485,7 @@ function repetirUltimo() {
   $('#quick-monto').value = (movimiento.monto / 100).toString();
   $('#quick-nota').value = movimiento.nota || '';
   quickCategoriaId = movimiento.categoriaId;
+  quickPersona = normalizarPersona(movimiento.persona);
   actualizarQuick();
   $('#quick-monto').focus();
   $('#quick-monto').select();
@@ -1143,9 +1510,9 @@ function manejarQuick(e) {
 
   try {
     if (quickTipo === 'ingreso') {
-      datos.ingresos.push(crearIngreso({ monto: centavos, fecha, categoriaId: quickCategoriaId, nota }));
+      datos.ingresos.push(crearIngreso({ monto: centavos, fecha, categoriaId: quickCategoriaId, nota, persona: quickPersona }));
     } else {
-      datos.egresos.push(crearEgreso({ monto: centavos, fecha, categoriaId: quickCategoriaId, nota }));
+      datos.egresos.push(crearEgreso({ monto: centavos, fecha, categoriaId: quickCategoriaId, nota, persona: quickPersona }));
     }
   } catch (err) {
     showToast(err.message);
@@ -1192,6 +1559,7 @@ function abrirFormIngreso(editId = null) {
     $('#ingreso-monto').value = (ing.monto / 100).toString();
     $('#ingreso-fecha').value = ing.fecha;
     $('#ingreso-categoria').value = ing.categoriaId;
+    $('#ingreso-persona').value = normalizarPersona(ing.persona);
     $('#ingreso-nota').value = ing.nota || '';
     $('#ingreso-frecuencia').value = 'unico'; // No se edita frecuencia
   } else {
@@ -1200,6 +1568,7 @@ function abrirFormIngreso(editId = null) {
     $('#ingreso-monto').value = '';
     $('#ingreso-fecha').value = hoy;
     $('#ingreso-categoria').value = datos.categoriasIngresos[0]?.id || '';
+    $('#ingreso-persona').value = 'comun';
     $('#ingreso-nota').value = '';
     $('#ingreso-frecuencia').value = 'unico';
   }
@@ -1258,6 +1627,7 @@ function manejarFormIngreso(e) {
 
   const nota = $('#ingreso-nota').value.trim();
   const frecuencia = $('#ingreso-frecuencia').value;
+  const persona = $('#ingreso-persona').value;
 
   if (editandoIngresoId) {
     // Editar
@@ -1268,6 +1638,7 @@ function manejarFormIngreso(e) {
     datos.ingresos[idx].fecha = fecha;
     datos.ingresos[idx].categoriaId = categoriaId;
     datos.ingresos[idx].nota = nota;
+    datos.ingresos[idx].persona = normalizarPersona(persona);
     datos.ingresos[idx].actualizadoEn = ahora.toISOString();
     guardar(datos);
     showToast('Ingreso actualizado');
@@ -1278,6 +1649,7 @@ function manejarFormIngreso(e) {
       fecha,
       categoriaId,
       nota,
+      persona,
     });
     datos.ingresos.push(ingreso);
 
@@ -1289,11 +1661,12 @@ function manejarFormIngreso(e) {
         nota,
         frecuencia,
         fechaInicio: fecha,
+        tipo: 'ingreso',
+        persona,
       });
 
-      // Si fecha <= hoy, el primer ingreso ya existe. Si fecha > hoy, solo la regla.
-      // Pero ya validamos fecha <= hoy arriba, así que el ingreso existe.
-      // Vincular el ingreso con la regla
+      // El primer ingreso ya existe con la fecha de inicio; se vincula a la regla
+      // para que el generador no lo duplique.
       ingreso.reglaId = regla.id;
       datos.reglasRecurrentes.push(regla);
     }
@@ -1318,14 +1691,18 @@ function abrirFormEgreso(editId = null) {
     $('#egreso-monto').value = (egr.monto / 100).toString();
     $('#egreso-fecha').value = egr.fecha;
     $('#egreso-categoria').value = egr.categoriaId;
+    $('#egreso-persona').value = normalizarPersona(egr.persona);
     $('#egreso-nota').value = egr.nota || '';
+    $('#egreso-frecuencia').value = 'unico'; // No se edita frecuencia
   } else {
     editandoEgresoId = null;
     $('#egreso-id').value = '';
     $('#egreso-monto').value = '';
     $('#egreso-fecha').value = hoy;
     $('#egreso-categoria').value = datos.categoriasEgresos[0]?.id || '';
+    $('#egreso-persona').value = 'comun';
     $('#egreso-nota').value = '';
+    $('#egreso-frecuencia').value = 'unico';
   }
 
   form.querySelectorAll('.form-error').forEach((el) => el.textContent = '');
@@ -1379,6 +1756,8 @@ function manejarFormEgreso(e) {
   }
 
   const nota = $('#egreso-nota').value.trim();
+  const frecuencia = $('#egreso-frecuencia').value;
+  const persona = $('#egreso-persona').value;
 
   if (editandoEgresoId) {
     const idx = datos.egresos.findIndex((e) => e.id === editandoEgresoId);
@@ -1388,6 +1767,7 @@ function manejarFormEgreso(e) {
     datos.egresos[idx].fecha = fecha;
     datos.egresos[idx].categoriaId = categoriaId;
     datos.egresos[idx].nota = nota;
+    datos.egresos[idx].persona = normalizarPersona(persona);
     datos.egresos[idx].actualizadoEn = ahora.toISOString();
     guardar(datos);
     showToast('Egreso actualizado');
@@ -1397,8 +1777,25 @@ function manejarFormEgreso(e) {
       fecha,
       categoriaId,
       nota,
+      persona,
     });
     datos.egresos.push(egreso);
+
+    // Gasto fijo o recurrente: se crea una regla que lo repite solo.
+    if (frecuencia !== 'unico') {
+      const regla = crearReglaRecurrente({
+        monto: centavos,
+        categoriaId,
+        nota,
+        frecuencia,
+        fechaInicio: fecha,
+        tipo: 'egreso',
+        persona,
+      });
+      egreso.reglaId = regla.id;
+      datos.reglasRecurrentes.push(regla);
+    }
+
     guardar(datos);
     showToast('Egreso registrado');
   }
@@ -1703,8 +2100,9 @@ function mostrarDialogoExportar(paquete) {
   const r = paquete.registros;
   $('#export-summary').textContent =
     `${pluralizar(r.ingresos, 'ingreso', 'ingresos')}, ` +
-    `${pluralizar(r.egresos, 'egreso', 'egresos')} y ` +
-    `${pluralizar(r.pendientes, 'pendiente', 'pendientes')}. ` +
+    `${pluralizar(r.egresos, 'egreso', 'egresos')}, ` +
+    `${pluralizar(r.pendientes, 'pendiente', 'pendientes')}` +
+    `${r.fondos ? ` y ${pluralizar(r.fondos, 'fondo', 'fondos')}` : ''}. ` +
     'La copia lleva una huella para detectar si se daña.';
   $('#export-share').classList.remove('hidden');
   $('#export-dialog').classList.remove('hidden');
@@ -1737,8 +2135,23 @@ function descargarRespaldoPendiente() {
   showToast('Respaldo descargado');
 }
 
-function descargarArchivo(texto, nombre) {
-  const blob = new Blob([texto], { type: 'application/json' });
+/**
+ * Descarga todos los movimientos como CSV (para Excel / Google Sheets).
+ * Se agrega BOM para que Excel respete los acentos.
+ */
+function exportarCSV() {
+  if (!datos) return;
+  if (modoDemo) {
+    showToast('El ejemplo no se guarda ni se exporta.');
+    return;
+  }
+  const csv = generarCSV(datos);
+  descargarArchivo('\uFEFF' + csv, `clara-movimientos-${hoyLocal()}.csv`, 'text/csv;charset=utf-8');
+  showToast('CSV descargado');
+}
+
+function descargarArchivo(texto, nombre, tipo = 'application/json') {
+  const blob = new Blob([texto], { type: tipo });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -1951,7 +2364,7 @@ function showToast(mensaje, duracion = 3000) {
 
 function mostrarRecurrentesToast(cantidad) {
   const toast = $('#recurrentes-toast');
-  $('#recurrentes-toast-text').textContent = `Se registraron ${cantidad} ingresos recurrentes.`;
+  $('#recurrentes-toast-text').textContent = `Se registraron ${cantidad} ${cantidad === 1 ? 'movimiento recurrente' : 'movimientos recurrentes'}.`;
   toast.classList.remove('hidden');
 
   clearTimeout(window._recurrentesTimeout);

@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  verificarIntegridadRespaldo,
+  validarDatosGuardados,
+  calcularFondos,
+  contarRegistros,
+  generarCSV,
+} from '../core.js';
+
+const aqui = dirname(fileURLToPath(import.meta.url));
+const rutaSemilla = join(aqui, '..', 'semilla', 'plan-2027.json');
+
+test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', async () => {
+  const texto = await readFile(rutaSemilla, 'utf8');
+  const r = await verificarIntegridadRespaldo(texto);
+  assert.equal(r.valido, true);
+  assert.equal(r.verificado, true);
+
+  const d = r.datos;
+  assert.equal(d.version, 2);
+  assert.equal(validarDatosGuardados(d).valido, true);
+  assert.equal(d.ingresos.length, 0);
+  assert.equal(d.egresos.length, 0);
+
+  // Presupuestos: suman exactamente el ingreso conjunto del plan ($36,967).
+  const total = Object.values(d.presupuestos).reduce((a, b) => a + b, 0);
+  assert.equal(total, 3696700);
+
+  // Todas las categorías presupuestadas existen.
+  const idsEgresos = new Set(d.categoriasEgresos.map((c) => c.id));
+  for (const [catId, monto] of Object.entries(d.presupuestos)) {
+    assert.ok(idsEgresos.has(catId), `Categoría presupuestada inexistente: ${catId}`);
+    assert.ok(Number.isInteger(monto) && monto > 0);
+  }
+
+  // Todas las reglas apuntan a una categoría existente y tienen tipo/persona.
+  const idsIngresos = new Set(d.categoriasIngresos.map((c) => c.id));
+  assert.equal(d.reglasRecurrentes.length, 10);
+  for (const regla of d.reglasRecurrentes) {
+    assert.ok(['ingreso', 'egreso'].includes(regla.tipo));
+    assert.ok(['comun', 'el', 'ella'].includes(regla.persona));
+    const cats = regla.tipo === 'egreso' ? idsEgresos : idsIngresos;
+    assert.ok(cats.has(regla.categoriaId), `Categoría inexistente en regla: ${regla.categoriaId}`);
+    assert.equal(regla.activa, true);
+    assert.equal(regla.frecuencia, 'mensual');
+  }
+
+  // Fondo Japón: $8,000 iniciales, meta $123,000, fecha 2028-05-15.
+  assert.equal(d.fondos.length, 1);
+  const [fondo] = calcularFondos(d, '2026-12-28');
+  assert.equal(fondo.nombre, 'Fondo Japón');
+  assert.equal(fondo.actual, 800000);
+  assert.equal(fondo.objetivo, 12300000);
+  assert.equal(fondo.fechaObjetivo, '2028-05-15');
+  assert.equal(fondo.mesesRestantes, 17);
+  assert.equal(fondo.sugeridoMensual, 676471);
+
+  // Seis pendientes con las compuertas del plan.
+  assert.equal(d.pendientes.length, 6);
+  assert.ok(d.pendientes.some((p) => p.fechaLimite === '2027-03-31'));
+  assert.ok(d.pendientes.some((p) => p.fechaLimite === '2027-09-30'));
+  assert.ok(d.pendientes.some((p) => p.fechaLimite === '2027-10-15'));
+
+  // El CSV de la semilla vacía es solo el encabezado.
+  assert.equal(generarCSV(d), 'Fecha,Tipo,Categoría,Monto,Persona,Nota\r\n');
+
+  // Conteos del respaldo
+  const conteo = contarRegistros(d);
+  assert.equal(conteo.fondos, 1);
+  assert.equal(conteo.reglas, 10);
+  assert.equal(conteo.pendientes, 6);
+});

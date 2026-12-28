@@ -208,5 +208,5 @@ test('esVersionFutura y contarRegistros', () => {
   datos.egresos.push({ id: 'e1', monto: 100, fecha: '2026-11-01' });
   assert.equal(esVersionFutura(datos), false);
   assert.equal(esVersionFutura({ version: VERSION_ESQUEMA + 1 }), true);
-  assert.deepEqual(contarRegistros(datos), { ingresos: 1, egresos: 1, pendientes: 0, reglas: 0, total: 2 });
+  assert.deepEqual(contarRegistros(datos), { ingresos: 1, egresos: 1, pendientes: 0, reglas: 0, fondos: 0, total: 2 });
 });
