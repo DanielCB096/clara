@@ -83,16 +83,35 @@ categoría vinculada**.
 - Pruebas en `tests/vuelos.test.js`. Recordatorio: actualizar ambos teléfonos
   antes de guardar cotizaciones (versiones anteriores no conocen el campo).
 
+## ✅ Hecho en v2.6.0 — Recuperación de contraseña y pruebas UI con Playwright
+
+- **Recuperar contraseña dentro de la app:** en **Cuenta y sincronización →
+  ¿Olvidaste tu contraseña?** se pide el correo; Supabase envía el enlace de
+  recuperación (`POST /auth/v1/recover` con `redirect_to`). Al abrir el enlace,
+  la app detecta los tokens del hash (`#access_token=…&type=recovery`), pide la
+  nueva contraseña (mínimo 8 caracteres, con confirmación) y la guarda con
+  `PUT /auth/v1/user`. Funciones en `cloud.js`: `solicitarRecuperacionNube`,
+  `restablecerPasswordNube`, `parsearHashAutenticacion`; pruebas unitarias y de
+  interfaz.
+- **Supabase URL Configuration:** Site URL = `https://clara-pareja.netlify.app`
+  y Redirect URL = `https://clara-pareja.netlify.app/**`. Si no llega el correo
+  (límite del servicio gratuito de Supabase), se restablece desde
+  Authentication → Users.
+- **Pruebas de interfaz con Playwright** (`e2e/clara.spec.js`): captura rápida
+  y reflejo en Inicio; fondos con abono/retiro vinculados, bloqueo de edición
+  del egreso vinculado y eliminación desde Historial; importación de semilla
+  con Plan/Vuelos, cotización con captura y comparación, y edición de regla
+  recurrente; solicitud y restablecimiento de contraseña con red simulada.
+  Comandos: `npm run test:ui` (usa Chrome instalado, `channel: 'chrome'`) y
+  `npm run test:all`. `playwright.config.js` levanta `server.mjs` solo e
+  intercepta `cloud-config.json` para no tocar la nube real.
+
 ## Otros pendientes técnicos
 
 - **Sincronización en tiempo real:** sincroniza al abrir, guardar, enfocar y
   cada 25 s; valorar Supabase Realtime después.
-- **Despliegue automático desde GitHub:** el sitio se publica subiendo el
-  paquete estático; falta completar la verificación de GitHub para conectar el
-  repo y desplegar en cada push (opcional).
-- **Pruebas de UI automatizadas:** hoy hay pruebas de lógica (Node) y pruebas
-  manuales en navegador; valorar Playwright cuando el proyecto crezca.
-- **Recuperación de contraseña dentro de la app:** por ahora se restablece
-  desde Supabase → Authentication → Users.
+- **Despliegue automático desde GitHub:** en curso; falta confirmar la
+  verificación (sudo) de GitHub para instalar la app de Netlify en el repo
+  `DanielCB096/clara` y enlazarlo al proyecto `clara-pareja`.
 - **Compactación de tombstones:** no purgar en el piloto; hacerlo solo cuando
   ambos dispositivos hayan confirmado versiones posteriores.
