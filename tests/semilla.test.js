@@ -83,6 +83,13 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
   assert.equal(d.viaje.filter((v) => v.hecho).length, 4);
   assert.equal(resumenViaje(d.viaje).porcentaje, 22);
 
+  // Nombres visibles de la pareja (los ids internos se conservan).
+  assert.equal(d.categoriasIngresos.find((c) => c.id === 'cat-ing-sueldo-el').nombre, 'Sueldo Dani 🐥');
+  assert.equal(d.categoriasIngresos.find((c) => c.id === 'cat-ing-consultorio-ella').nombre, 'Consultorio Pris ❤️');
+  assert.equal(d.reglasRecurrentes.find((r) => r.id === 'regla-sueldo-el').nota, 'Sueldo Dani 🐥');
+  assert.ok(d.viaje.some((v) => v.texto === 'Practicar caminatas de 8-10 km (Dani y Pris)'));
+  assert.ok(d.viaje.some((v) => v.texto === 'Guardar $8,500 de colchón por vacaciones sin goce de Pris'));
+
   // Seis pendientes con las compuertas del plan.
   assert.equal(d.pendientes.length, 6);
   assert.ok(d.pendientes.some((p) => p.fechaLimite === '2027-03-31'));

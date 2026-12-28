@@ -1814,7 +1814,7 @@ function renderizarSalud() {
 
   resumen.innerHTML = ['el', 'ella'].map((persona) => {
     const p = calcularProgresoMedidas(datos.medidas || [], persona);
-    const nombre = persona === 'el' ? 'Él' : 'Ella';
+    const nombre = escaparHTML(etiquetaPersona(persona));
     if (p.registros === 0) {
       return `<div class="salud-card persona-${persona}"><strong>${nombre}</strong><span class="salud-sin">Sin registros</span></div>`;
     }
@@ -1840,7 +1840,7 @@ function renderizarSalud() {
   vacio.classList.add('hidden');
   lista.innerHTML = medidas.map((m) => {
     const persona = m.persona === 'ella' ? 'ella' : 'el';
-    const nombre = persona === 'el' ? 'Él' : 'Ella';
+    const nombre = escaparHTML(etiquetaPersona(persona));
     const partes = [];
     if (typeof m.pesoGr === 'number') partes.push(formatearKg(m.pesoGr));
     if (typeof m.cinturaCm === 'number') partes.push('cintura ' + String(m.cinturaCm).replace('.', ',') + ' cm');

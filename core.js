@@ -196,11 +196,14 @@ export function idOtros(tipo) {
 /**
  * Personas de la edición pareja. "Común" es el valor por defecto y el que
  * reciben los movimientos antiguos al migrar.
+ * Los ids internos ('el', 'ella') y los de categorías se conservan por
+ * compatibilidad con los datos y la nube; los nombres visibles son los de
+ * la pareja: Dani 🐥 y Pris ❤️.
  */
 export const PERSONAS = [
   { id: 'comun', nombre: 'Común' },
-  { id: 'el', nombre: 'Él' },
-  { id: 'ella', nombre: 'Ella' },
+  { id: 'el', nombre: 'Dani 🐥' },
+  { id: 'ella', nombre: 'Pris ❤️' },
 ];
 
 export function esPersonaValida(persona) {

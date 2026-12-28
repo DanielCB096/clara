@@ -34,8 +34,8 @@ const HOY = '2027-01-15';
 
 test('persona: etiquetas y normalización', () => {
   assert.equal(PERSONAS.length, 3);
-  assert.equal(etiquetaPersona('el'), 'Él');
-  assert.equal(etiquetaPersona('ella'), 'Ella');
+  assert.equal(etiquetaPersona('el'), 'Dani 🐥');
+  assert.equal(etiquetaPersona('ella'), 'Pris ❤️');
   assert.equal(etiquetaPersona('comun'), 'Común');
   assert.equal(etiquetaPersona(undefined), 'Común');
   assert.equal(normalizarPersona('otra'), 'comun');
@@ -227,8 +227,8 @@ test('resumenPorPersona: suma ingresos y egresos del mes por persona', () => {
   const el = r.find((x) => x.persona === 'el');
   const ella = r.find((x) => x.persona === 'ella');
   const comun = r.find((x) => x.persona === 'comun');
-  assert.deepEqual(el, { persona: 'el', nombre: 'Él', ingresos: 1830000, egresos: 50000, balance: 1780000 });
-  assert.deepEqual(ella, { persona: 'ella', nombre: 'Ella', ingresos: 1800000, egresos: 0, balance: 1800000 });
+  assert.deepEqual(el, { persona: 'el', nombre: 'Dani 🐥', ingresos: 1830000, egresos: 50000, balance: 1780000 });
+  assert.deepEqual(ella, { persona: 'ella', nombre: 'Pris ❤️', ingresos: 1800000, egresos: 0, balance: 1800000 });
   assert.deepEqual(comun, { persona: 'comun', nombre: 'Común', ingresos: 0, egresos: 200000, balance: -200000 });
   // Movimientos antiguos sin persona cuentan como comunes
   datos.egresos.push({ id: 'e3', monto: 10000, fecha: '2027-01-07', categoriaId: 'cat-egr-otros' });
@@ -335,8 +335,8 @@ test('generarCSV: encabezado, orden, montos con decimales y etiquetas', () => {
   const lineas = csv.trimEnd().split('\r\n');
   assert.equal(lineas[0], 'Fecha,Tipo,Categoría,Monto,Persona,Nota');
   assert.equal(lineas.length, 3);
-  assert.equal(lineas[1], '2027-01-05,Egreso,"Súper, ""despensa""",850.50,Ella,"Compra ""semanal""\ncon salto"');
-  assert.equal(lineas[2], '2027-01-15,Ingreso,Trabajo,18300.00,Él,"Sueldo, enero"');
+  assert.equal(lineas[1], '2027-01-05,Egreso,"Súper, ""despensa""",850.50,Pris ❤️,"Compra ""semanal""\ncon salto"');
+  assert.equal(lineas[2], '2027-01-15,Ingreso,Trabajo,18300.00,Dani 🐥,"Sueldo, enero"');
   assert.ok(csv.endsWith('\r\n'));
 });
 

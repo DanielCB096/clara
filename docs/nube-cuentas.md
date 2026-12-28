@@ -13,8 +13,8 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 - **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
   en Netlify, subido como archivos estáticos; el repo de GitHub se puede
   conectar después si quieres despliegue automático en cada push). Versión
-  actual **2.2.0** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
-  directos de fondos).
+  actual **2.2.1** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
+  directos de fondos; nombres visibles Dani 🐥 y Pris ❤️).
 - **Actualizar ambos teléfonos antes de usar Abonar/Retirar:** la app 2.1.x no
   conoce `fondoMovimientos[]` y, al sincronizar, lo descartaría. En cada
   teléfono abre Clara con internet, pulsa **Actualizar** cuando aparezca el

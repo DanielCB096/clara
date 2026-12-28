@@ -12,7 +12,7 @@
   },
   "checksum": {
     "algoritmo": "SHA-256",
-    "valor": "c8370745f4987114c7d02c04c497d3e98fe5187c0f700af0060e0dbbdaf48234"
+    "valor": "f94ac335b41c2c5364f71c044624e17f62db91ca5ee3ec2d980d5214a02b1439"
   },
   "datos": {
     "version": 4,
@@ -24,13 +24,13 @@
     "categoriasIngresos": [
       {
         "id": "cat-ing-sueldo-el",
-        "nombre": "Sueldo Él",
+        "nombre": "Sueldo Dani 🐥",
         "color": "#2e7d32",
         "sistema": false
       },
       {
         "id": "cat-ing-consultorio-ella",
-        "nombre": "Consultorio Ella",
+        "nombre": "Consultorio Pris ❤️",
         "color": "#1565c0",
         "sistema": false
       },
@@ -254,7 +254,7 @@
         "tipo": "ingreso",
         "monto": 1830000,
         "categoriaId": "cat-ing-sueldo-el",
-        "nota": "Sueldo Él",
+        "nota": "Sueldo Dani 🐥",
         "frecuencia": "mensual",
         "fechaInicio": "2027-01-01",
         "persona": "el",
@@ -521,7 +521,7 @@
       },
       {
         "id": "viaje-14",
-        "texto": "Practicar caminatas de 8-10 km (él y ella)",
+        "texto": "Practicar caminatas de 8-10 km (Dani y Pris)",
         "hecho": false,
         "creadoEn": "2026-12-28T18:00:00.000Z",
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
@@ -549,7 +549,7 @@
       },
       {
         "id": "viaje-18",
-        "texto": "Guardar $8,500 de colchón por vacaciones sin goce de ella",
+        "texto": "Guardar $8,500 de colchón por vacaciones sin goce de Pris",
         "hecho": false,
         "creadoEn": "2026-12-28T18:00:00.000Z",
         "actualizadoEn": "2026-12-28T18:00:00.000Z"

@@ -12,8 +12,8 @@ el teléfono o la computadora donde se usa.
 - **Reglas recurrentes** de ingresos **y egresos** (semanal, quincenal o mensual), con pantalla para pausarlas, reactivarlas o eliminarlas. Los gastos fijos (renta, servicios, suscripciones) se registran solos al abrir la app.
 - **Resumen mensual**: balance, gastos por categoría y próximos pendientes.
 - **Cierre semanal**: lo que entró, lo que salió, lo que queda libre, comparación con la semana anterior y presupuestos al 80 %.
-- **Captura rápida**: botón flotante, monto primero, categorías frecuentes, ¿quién? (Común / Él / Ella) y repetir el último movimiento.
-- **Por persona**: cada ingreso o egreso puede marcarse como Común, Él o Ella; el dashboard muestra ingresos, egresos y balance del mes por persona.
+- **Captura rápida**: botón flotante, monto primero, categorías frecuentes, ¿quién? (Común / Dani 🐥 / Pris ❤️) y repetir el último movimiento.
+- **Por persona**: cada ingreso o egreso puede marcarse como Común, Dani 🐥 o Pris ❤️; el dashboard muestra ingresos, egresos y balance del mes por persona.
 - **Fondos**: metas de ahorro vinculadas a una categoría de egreso (por ejemplo, Fondo Japón ← Ahorro Japón). El fondo suma su saldo inicial más todos los egresos de esa categoría, muestra avance, faltante y cuánto sugerir por mes según la fecha meta.
 - **Exportar/importar** una copia JSON con huella de integridad para cambiar de dispositivo.
 - **Exportar CSV** de todos los movimientos (fecha, tipo, categoría, monto, persona, nota) para Excel o Google Sheets.
@@ -28,10 +28,14 @@ el teléfono o la computadora donde se usa.
   - **Plan 2027:** meta de ahorro del mes según los tramos del plan (enero
     $4,000; febrero-marzo $6,000; desde abril $7,000), ahorro real del mes y
     avance del Fondo Japón. También aparece como tarjeta en el dashboard.
-  - **Peso y medidas:** registros de peso (kg) y cintura (cm) para Él y Ella,
+  - **Peso y medidas:** registros de peso (kg) y cintura (cm) para Dani 🐥 y Pris ❤️,
     con resumen de peso/cintura actual y cambio desde el primer registro.
   - **Checklist del viaje:** lista marcable con progreso (18 elementos en la
     semilla); se pueden agregar y eliminar propios.
+- **Nombres visibles (v2.2.1):** la pareja aparece como **Dani 🐥** y
+  **Pris ❤️** en selectores, captura rápida, resúmenes, salud, historial,
+  CSV y en los nombres de categorías/reglas de la semilla. Los ids internos
+  (`el`, `ella`) se conservan para no romper datos ni sincronización.
 - **Cuentas y datos compartidos (opcional):** Configuración → **Cuenta y
   sincronización**. Con un proyecto gratuito de Supabase, cada uno inicia
   sesión con su correo y los dos comparten el mismo documento (movimientos,
@@ -196,7 +200,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.2.0** (edición pareja, esquema v4), publicada en
+Versión **2.2.1** (edición pareja, esquema v4), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
@@ -206,6 +210,8 @@ llaves que devuelve Postgres/jsonb no provoque subidas ni duplicados de
 conflicto; la 2.1.2 evita perder una captura hecha mientras la sincronización
 estaba en curso (se fusiona contra la foto inicial y se reintenta); la 2.2.0
 agrega `fondoMovimientos[]` (migración automática v3 → v4) y suma abonos −
-retiros al saldo del fondo y al ahorro del mes del Plan 2027. Producto
-independiente del catálogo SistemaMaestro; no forma parte del núcleo de POSale
-ni de Centro Fit.
+retiros al saldo del fondo y al ahorro del mes del Plan 2027; la 2.2.1 muestra
+a la pareja como **Dani 🐥** y **Pris ❤️** en toda la interfaz (ids internos
+intactos) y actualiza los nombres visibles equivalentes en la semilla y en la
+nube. Producto independiente del catálogo SistemaMaestro; no forma parte del
+núcleo de POSale ni de Centro Fit.

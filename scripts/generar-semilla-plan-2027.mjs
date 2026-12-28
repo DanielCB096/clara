@@ -37,8 +37,8 @@ const AHORA = new Date('2026-12-28T18:00:00.000Z');
 const datos = crearDatosVacios('MXN');
 
 datos.categoriasIngresos = [
-  { id: 'cat-ing-sueldo-el', nombre: 'Sueldo Él', color: '#2e7d32', sistema: false },
-  { id: 'cat-ing-consultorio-ella', nombre: 'Consultorio Ella', color: '#1565c0', sistema: false },
+  { id: 'cat-ing-sueldo-el', nombre: 'Sueldo Dani 🐥', color: '#2e7d32', sistema: false },
+  { id: 'cat-ing-consultorio-ella', nombre: 'Consultorio Pris ❤️', color: '#1565c0', sistema: false },
   { id: 'cat-ing-ptu', nombre: 'PTU', color: '#6a1b9a', sistema: false },
   { id: 'cat-ing-otros', nombre: 'Otros', color: '#757575', sistema: true },
 ];
@@ -94,7 +94,7 @@ datos.presupuestos = {
 };
 
 // ---------------------------------------------------------------------------
-// 3. Reglas recurrentes: sueldo de él + gastos fijos mensuales
+// 3. Reglas recurrentes: sueldo de Dani + gastos fijos mensuales
 // ---------------------------------------------------------------------------
 
 function regla(input, id) {
@@ -102,7 +102,7 @@ function regla(input, id) {
 }
 
 regla({
-  monto: 1830000, categoriaId: 'cat-ing-sueldo-el', nota: 'Sueldo Él',
+  monto: 1830000, categoriaId: 'cat-ing-sueldo-el', nota: 'Sueldo Dani 🐥',
   frecuencia: 'mensual', fechaInicio: '2027-01-01', tipo: 'ingreso', persona: 'el',
 }, 'regla-sueldo-el');
 
@@ -170,11 +170,11 @@ const checklist = [
   ['Comprar eSIM o Pocket WiFi', false],
   ['Revisar requisitos JESTA (prevista para 2028) y vigencia de pasaportes', false],
   ['Llevar tarjeta sin comisión por tipo de cambio y avisar al banco', false],
-  ['Practicar caminatas de 8-10 km (él y ella)', false],
+  ['Practicar caminatas de 8-10 km (Dani y Pris)', false],
   ['Probar zapatos de caminata nuevos antes del viaje', false],
   ['Armar lista de equipaje ligero (maletas Volaris con Invex)', false],
   ['Dejar cubiertos los pagos fijos durante el viaje', false],
-  ['Guardar $8,500 de colchón por vacaciones sin goce de ella', false],
+  ['Guardar $8,500 de colchón por vacaciones sin goce de Pris', false],
 ];
 
 checklist.forEach(([texto, hecho], i) => {
