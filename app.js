@@ -45,6 +45,7 @@ import {
   // Pareja, fondos, CSV, plan, salud y viaje
   resumenPorPersona,
   crearFondo,
+  crearMovimientoFondo,
   calcularFondos,
   generarCSV,
   resumenPlan,
@@ -54,6 +55,7 @@ import {
   resumenViaje,
   fusionarDocumentos3,
   documentosIguales,
+  esCopiaConflicto,
   // Categorías
   eliminarCategoria,
   // Importar/exportar
@@ -610,6 +612,7 @@ let editandoIngresoId = null;
 let editandoEgresoId = null;
 let editandoPendienteId = null;
 let editandoFondoId = null;
+let fondoMovActual = null; // { fondoId, tipo: 'abono' | 'retiro' } mientras el diálogo está abierto
 let editandoMedidaId = null;
 let opcionesMenuTarget = null; // { id, tipo }
 let quickTipo = 'egreso';
@@ -1310,13 +1313,25 @@ function tarjetaFondo(f, moneda, compacta = false) {
   } else if (!f.completo) {
     metaTexto = `Sin fecha · sugerido ${formatearMonto(f.sugeridoMensual, moneda)}/mes`;
   }
+  const idSeguro = escaparHTML(f.id);
+  const sinSaldo = f.actual <= 0;
+  const desglose = (f.abonos || f.retiros)
+    ? `Aportes directos ${formatearMonto(f.abonos || 0, moneda)} · Retiros ${formatearMonto(f.retiros || 0, moneda)}`
+    : '';
+
+  const botonesMov = `
+    <div class="fondo-actions fondo-actions-mov">
+      <button type="button" class="btn btn-primary btn-sm" data-fondo-abonar="${idSeguro}">+ Abonar</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-fondo-retirar="${idSeguro}" ${sinSaldo ? 'disabled' : ''}>− Retirar</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-fondo-hist="${idSeguro}">Historial${f.movimientos ? ` (${f.movimientos})` : ''}</button>
+    </div>`;
 
   return `
     <div class="fondo-card ${compacta ? 'fondo-card-compacta' : ''}">
       <div class="fondo-head">
         <div class="fondo-title">
           <strong>${escaparHTML(f.nombre)}</strong>
-          <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${escaparHTML(catNombre)}</span>
+          <span class="entry-item-category" style="background-color:${escaparHTML(catColor)}22;color:${escaparHTML(catColor)}">${escaparHTML(catNombre)}</span>
         </div>
         <span class="fondo-pct">${f.porcentaje}%</span>
       </div>
@@ -1328,11 +1343,14 @@ function tarjetaFondo(f, moneda, compacta = false) {
         <span>${faltanteTexto}</span>
       </div>
       ${metaTexto ? `<p class="fondo-meta">${metaTexto}</p>` : ''}
+      ${desglose ? `<p class="fondo-meta">${desglose}</p>` : ''}
+      ${f.enConflicto > 0 ? `<p class="fondo-meta fondo-meta-alerta">Hay ${f.enConflicto} movimiento${f.enConflicto === 1 ? '' : 's'} en conflicto que no ${f.enConflicto === 1 ? 'suma' : 'suman'} al saldo. Revisa el historial para elegir una versión.</p>` : ''}
       ${f.nota ? `<p class="fondo-nota">${escaparHTML(f.nota)}</p>` : ''}
+      ${botonesMov}
       ${compacta ? '' : `
         <div class="fondo-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-fondo-edit="${f.id}">Editar</button>
-          <button type="button" class="btn btn-link" data-fondo-delete="${f.id}">Eliminar</button>
+          <button type="button" class="btn btn-link btn-sm" data-fondo-edit="${idSeguro}">Editar</button>
+          <button type="button" class="btn btn-link btn-sm" data-fondo-delete="${idSeguro}">Eliminar fondo</button>
         </div>
       `}
     </div>
@@ -1472,14 +1490,230 @@ function confirmarEliminarFondo(id) {
   if (!fondo) return;
 
   $('#confirm-title').textContent = '¿Eliminar el fondo?';
-  $('#confirm-message').textContent = `Se eliminará «${fondo.nombre}». Los movimientos y la categoría se conservan.`;
+  $('#confirm-message').textContent = `Se eliminará «${fondo.nombre}» y su historial de abonos/retiros. Los egresos y la categoría se conservan.`;
   $('#confirm-dialog').classList.remove('hidden');
   window._confirmCallback = () => {
+    const movs = (datos.fondoMovimientos || []).filter((m) => m.fondoId === id);
+    for (const m of movs) registrarEliminado('fondoMovimiento', m.id);
+    datos.fondoMovimientos = (datos.fondoMovimientos || []).filter((m) => m.fondoId !== id);
     datos.fondos = (datos.fondos || []).filter((f) => f.id !== id);
     registrarEliminado('fondo', id);
+    cerrarDialogHistorialFondo();
     guardar(datos);
     renderizar();
     showToast('Fondo eliminado');
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Movimientos directos de fondos: abonos y retiros
+// ---------------------------------------------------------------------------
+
+function fondoConSaldo(fondoId) {
+  return calcularFondos(datos, hoyLocal()).find((f) => f.id === fondoId) || null;
+}
+
+function actualizarPreviewFondoMov() {
+  const preview = $('#fondo-mov-preview');
+  if (!preview || !fondoMovActual) return;
+  const errorEl = $('#fondo-mov-error');
+  if (errorEl) errorEl.textContent = '';
+  const fondo = fondoConSaldo(fondoMovActual.fondoId);
+  if (!fondo) { preview.textContent = ''; return; }
+
+  const moneda = datos.configuracion.moneda;
+  const centavos = aCentavos($('#fondo-mov-monto').value);
+  if (!centavos) {
+    preview.textContent = `Saldo actual: ${formatearMonto(fondo.actual, moneda)}`;
+    preview.classList.remove('negative');
+    return;
+  }
+  const nuevo = fondoMovActual.tipo === 'retiro' ? fondo.actual - centavos : fondo.actual + centavos;
+  preview.textContent = nuevo < 0
+    ? `Saldo resultante: ${formatearMonto(nuevo, moneda)} · no puedes retirar más que el saldo actual`
+    : `Saldo resultante: ${formatearMonto(nuevo, moneda)}`;
+  preview.classList.toggle('negative', nuevo < 0);
+}
+
+function abrirDialogFondoMov(fondoId, tipo) {
+  const fondo = fondoConSaldo(fondoId);
+  if (!fondo) return;
+  if (tipo === 'retiro' && fondo.actual <= 0) {
+    showToast('El fondo no tiene saldo para retirar.');
+    return;
+  }
+  const esRetiro = tipo === 'retiro';
+  fondoMovActual = { fondoId, tipo: esRetiro ? 'retiro' : 'abono' };
+  const moneda = datos.configuracion.moneda;
+  $('#fondo-mov-title').textContent = esRetiro ? `Retirar de ${fondo.nombre}` : `Abonar a ${fondo.nombre}`;
+  $('#fondo-mov-resumen').textContent = `Saldo actual: ${formatearMonto(fondo.actual, moneda)}. ${esRetiro ? 'El retiro reduce el saldo del fondo.' : 'El abono aumenta el saldo del fondo.'} No se registra como ingreso ni egreso: tu presupuesto mensual no cambia.`;
+  $('#fondo-mov-monto').value = '';
+  $('#fondo-mov-fecha').value = hoyLocal();
+  $('#fondo-mov-fecha').max = hoyLocal();
+  $('#fondo-mov-persona').value = 'comun';
+  $('#fondo-mov-nota').value = '';
+  $('#fondo-mov-error').textContent = '';
+  $('#fondo-mov-guardar').textContent = esRetiro ? 'Guardar retiro' : 'Guardar abono';
+  actualizarPreviewFondoMov();
+  $('#fondo-mov-dialog').classList.remove('hidden');
+  setTimeout(() => $('#fondo-mov-monto').focus(), 0);
+}
+
+function cerrarDialogFondoMov() {
+  $('#fondo-mov-dialog').classList.add('hidden');
+  fondoMovActual = null;
+}
+
+function manejarFormFondoMov(e) {
+  e.preventDefault();
+  if (!fondoMovActual) return;
+  const errorEl = $('#fondo-mov-error');
+  if (errorEl) errorEl.textContent = '';
+
+  const { fondoId, tipo } = fondoMovActual;
+  const fondo = fondoConSaldo(fondoId);
+  if (!fondo) { cerrarDialogFondoMov(); return; }
+
+  const error = (msg) => {
+    if (errorEl) errorEl.textContent = msg;
+    showToast(msg);
+  };
+
+  const centavos = aCentavos($('#fondo-mov-monto').value);
+  const fecha = $('#fondo-mov-fecha').value;
+  const persona = $('#fondo-mov-persona').value;
+  const nota = $('#fondo-mov-nota').value.trim();
+  const hoy = hoyLocal();
+
+  if (!centavos) { error('Ingresa un monto válido mayor a 0.'); return; }
+  if (!fecha) { error('La fecha es obligatoria.'); return; }
+  if (fecha > hoy) { error('La fecha no puede estar en el futuro.'); return; }
+  if (tipo === 'retiro' && centavos > fondo.actual) {
+    error('El retiro no puede ser mayor al saldo actual del fondo.');
+    return;
+  }
+
+  try {
+    const mov = crearMovimientoFondo({ fondoId, tipo, monto: centavos, fecha, persona, nota });
+    datos.fondoMovimientos = datos.fondoMovimientos || [];
+    datos.fondoMovimientos.push(mov);
+  } catch (err) {
+    error(err.message);
+    return;
+  }
+
+  const guardado = guardar(datos);
+  cerrarDialogFondoMov();
+  renderizar();
+  showToast(guardado
+    ? (tipo === 'retiro' ? 'Retiro registrado' : 'Abono registrado')
+    : 'No se pudo guardar. Exporta un respaldo ahora.');
+}
+
+function abrirDialogHistorialFondo(fondoId) {
+  const fondo = fondoConSaldo(fondoId);
+  if (!fondo) return;
+  const moneda = datos.configuracion.moneda;
+  const cat = datos.categoriasEgresos.find((c) => c.id === fondo.categoriaId);
+  const catNombre = cat ? cat.nombre : 'su categoría';
+  const todos = (datos.fondoMovimientos || []).filter((m) => m && m.fondoId === fondoId);
+  const movs = [...todos].sort((a, b) => {
+    const porFecha = compararFechas(b.fecha || '', a.fecha || '');
+    if (porFecha !== 0) return porFecha;
+    return (b.creadoEn || '').localeCompare(a.creadoEn || '');
+  });
+
+  $('#fondo-hist-title').textContent = `Historial · ${fondo.nombre}`;
+  let resumen = `Saldo actual: ${formatearMonto(fondo.actual, moneda)} · egresos en «${catNombre}»: ${formatearMonto(fondo.aportado, moneda)} · abonos directos: ${formatearMonto(fondo.abonos, moneda)} · retiros: ${formatearMonto(fondo.retiros, moneda)}.`;
+  if (fondo.enConflicto > 0) {
+    resumen += ` Hay ${fondo.enConflicto} ${fondo.enConflicto === 1 ? 'copia en conflicto que no suma' : 'copias en conflicto que no suman'} al saldo hasta que elijas una versión.`;
+  }
+  $('#fondo-hist-resumen').textContent = resumen;
+
+  const lista = $('#fondo-hist-list');
+  if (movs.length === 0) {
+    lista.innerHTML = '<p class="fondo-hist-vacio">Aún no hay abonos ni retiros directos en este fondo. Usa «+ Abonar» o «− Retirar» en la tarjeta. Los egresos en la categoría vinculada también suman al saldo, pero se administran desde Egresos.</p>';
+  } else {
+    lista.innerHTML = `
+      <p class="fondo-hist-nota">Los abonos y retiros directos no cambian tu presupuesto. Para corregir uno, elimínalo y crea otro.</p>
+      <ul class="fondo-hist-items">
+        ${movs.map((m) => {
+          const esRetiro = m.tipo === 'retiro';
+          const esCopia = esCopiaConflicto(m);
+          const tieneCopia = !esCopia && todos.some((x) => esCopiaConflicto(x) && x.conflictoDe === m.id);
+          const etiquetas = [
+            `<span class="fondo-mov-badge ${esRetiro ? 'retiro' : 'abono'}">${esRetiro ? 'Retiro' : 'Abono'}</span>`,
+            esCopia ? '<span class="fondo-mov-badge conflicto">En conflicto · no suma</span>' : '',
+            tieneCopia ? '<span class="fondo-mov-badge conflicto">Versión vigente · hay otra en conflicto</span>' : '',
+          ].join('');
+          const botones = [
+            esCopia ? `<button type="button" class="btn btn-link btn-sm" data-fondo-mov-usar="${escaparHTML(m.id)}">Usar esta versión</button>` : '',
+            `<button type="button" class="btn btn-link btn-sm" data-fondo-mov-delete="${escaparHTML(m.id)}" aria-label="Eliminar ${esRetiro ? 'retiro' : 'abono'}">Eliminar</button>`,
+          ].join('');
+          return `<li class="fondo-hist-item ${esCopia ? 'en-conflicto' : ''}">
+            <div class="fondo-hist-main">
+              ${etiquetas}
+              <strong class="fondo-hist-monto ${esRetiro ? 'retiro' : 'abono'}">${esRetiro ? '−' : '+'}${formatearMonto(m.monto, moneda)}</strong>
+              <span class="fondo-hist-fecha">${formatearFecha(m.fecha)} · ${escaparHTML(etiquetaPersona(m.persona))}</span>
+              ${botones}
+            </div>
+            ${m.nota ? `<span class="fondo-hist-nota">${escaparHTML(m.nota)}</span>` : ''}
+          </li>`;
+        }).join('')}
+      </ul>`;
+  }
+  $('#fondo-hist-dialog').classList.remove('hidden');
+}
+
+function cerrarDialogHistorialFondo() {
+  $('#fondo-hist-dialog').classList.add('hidden');
+}
+
+function confirmarEliminarMovimientoFondo(id) {
+  const mov = (datos.fondoMovimientos || []).find((m) => m.id === id);
+  if (!mov) return;
+  const fondo = (datos.fondos || []).find((f) => f.id === mov.fondoId);
+  const etiqueta = mov.tipo === 'retiro' ? 'retiro' : 'abono';
+  const moneda = datos.configuracion.moneda;
+
+  $('#confirm-title').textContent = '¿Eliminar el movimiento?';
+  $('#confirm-message').textContent = `Se eliminará el ${etiqueta} de ${formatearMonto(mov.monto, moneda)}${fondo ? ` en «${fondo.nombre}»` : ''}. El saldo del fondo se recalculará.`;
+  $('#confirm-dialog').classList.remove('hidden');
+  window._confirmCallback = () => {
+    datos.fondoMovimientos = (datos.fondoMovimientos || []).filter((m) => m.id !== id);
+    registrarEliminado('fondoMovimiento', id);
+    guardar(datos);
+    renderizar();
+    if (!$('#fondo-hist-dialog').classList.contains('hidden')) abrirDialogHistorialFondo(mov.fondoId);
+    showToast('Movimiento eliminado');
+  };
+}
+
+function confirmarUsarMovimientoEnConflicto(id) {
+  const copia = (datos.fondoMovimientos || []).find((m) => m.id === id);
+  if (!copia || !esCopiaConflicto(copia)) return;
+  const moneda = datos.configuracion.moneda;
+  const etiqueta = copia.tipo === 'retiro' ? 'retiro' : 'abono';
+  $('#confirm-title').textContent = '¿Usar esta versión?';
+  $('#confirm-message').textContent = `Se conservará este ${etiqueta} de ${formatearMonto(copia.monto, moneda)} y se eliminará la otra versión del mismo movimiento.`;
+  $('#confirm-dialog').classList.remove('hidden');
+  window._confirmCallback = () => {
+    const originalId = copia.conflictoDe;
+    const resuelto = {
+      ...copia,
+      id: originalId,
+      actualizadoEn: new Date().toISOString(),
+    };
+    delete resuelto.conflicto;
+    delete resuelto.conflictoDe;
+    datos.fondoMovimientos = (datos.fondoMovimientos || []).filter((m) => m.id !== copia.id && m.id !== originalId);
+    datos.fondoMovimientos.push(resuelto);
+    // La copia desaparece también en los otros teléfonos.
+    registrarEliminado('fondoMovimiento', copia.id);
+    guardar(datos);
+    renderizar();
+    if (!$('#fondo-hist-dialog').classList.contains('hidden')) abrirDialogHistorialFondo(copia.fondoId);
+    showToast('Se conservó la versión elegida');
   };
 }
 
@@ -1557,7 +1791,7 @@ function renderizarPlanSeccion(moneda) {
     <div class="plan-card">
       ${htmlPlanCard(r, moneda)}
       <p class="plan-tramos">Metas mensuales de ahorro: ${tramos || '—'}</p>
-      <p class="plan-nota">El ahorro del mes se calcula con los egresos registrados en la categoría del fondo (por ejemplo, «Ahorro Japón»).</p>
+      <p class="plan-nota">El ahorro del mes suma los egresos registrados en la categoría del fondo (por ejemplo, «Ahorro Japón») más los abonos directos hechos con «+ Abonar» en Fondos, y resta los retiros.</p>
     </div>
   `;
 }
@@ -1979,6 +2213,19 @@ function conectarEventos() {
   $('#egreso-form').addEventListener('submit', (e) => manejarFormEgreso(e));
   $('#pendiente-form').addEventListener('submit', (e) => manejarFormPendiente(e));
   $('#fondo-form').addEventListener('submit', (e) => manejarFormFondo(e));
+
+  // Fondos: abonar / retirar e historial
+  $('#fondo-mov-form').addEventListener('submit', manejarFormFondoMov);
+  $('#fondo-mov-monto').addEventListener('input', actualizarPreviewFondoMov);
+  $('#fondo-mov-cancel').addEventListener('click', cerrarDialogFondoMov);
+  $('#fondo-mov-dialog').addEventListener('click', (e) => {
+    if (e.target.id === 'fondo-mov-dialog') cerrarDialogFondoMov();
+  });
+  $('#fondo-hist-close').addEventListener('click', cerrarDialogHistorialFondo);
+  $('#fondo-hist-dialog').addEventListener('click', (e) => {
+    if (e.target.id === 'fondo-hist-dialog') cerrarDialogHistorialFondo();
+  });
+
   $('#add-medida-btn').addEventListener('click', () => abrirFormMedida());
   $('#medida-form').addEventListener('submit', manejarFormMedida);
   $('#viaje-form').addEventListener('submit', manejarNuevoViaje);
@@ -2043,7 +2290,32 @@ function conectarEventos() {
       return;
     }
 
-    // Fondos: editar / eliminar
+    // Fondos: abonar / retirar / historial / editar / eliminar
+    const fondoAbonar = e.target.closest('[data-fondo-abonar]');
+    if (fondoAbonar) {
+      abrirDialogFondoMov(fondoAbonar.dataset.fondoAbonar, 'abono');
+      return;
+    }
+    const fondoRetirar = e.target.closest('[data-fondo-retirar]');
+    if (fondoRetirar) {
+      abrirDialogFondoMov(fondoRetirar.dataset.fondoRetirar, 'retiro');
+      return;
+    }
+    const fondoHist = e.target.closest('[data-fondo-hist]');
+    if (fondoHist) {
+      abrirDialogHistorialFondo(fondoHist.dataset.fondoHist);
+      return;
+    }
+    const fondoMovDelete = e.target.closest('[data-fondo-mov-delete]');
+    if (fondoMovDelete) {
+      confirmarEliminarMovimientoFondo(fondoMovDelete.dataset.fondoMovDelete);
+      return;
+    }
+    const fondoMovUsar = e.target.closest('[data-fondo-mov-usar]');
+    if (fondoMovUsar) {
+      confirmarUsarMovimientoEnConflicto(fondoMovUsar.dataset.fondoMovUsar);
+      return;
+    }
     const fondoEdit = e.target.closest('[data-fondo-edit]');
     if (fondoEdit) {
       abrirFormFondo(fondoEdit.dataset.fondoEdit);

@@ -12,10 +12,10 @@
   },
   "checksum": {
     "algoritmo": "SHA-256",
-    "valor": "cda80a8597a792072d4c1ee8ebefaf394186934cdd25c57557733ee10e90b7b1"
+    "valor": "c8370745f4987114c7d02c04c497d3e98fe5187c0f700af0060e0dbbdaf48234"
   },
   "datos": {
-    "version": 3,
+    "version": 4,
     "configuracion": {
       "moneda": "MXN",
       "tema": "auto",
@@ -403,6 +403,7 @@
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       }
     ],
+    "fondoMovimientos": [],
     "plan": {
       "id": "plan-2027",
       "nombre": "Plan 2027",

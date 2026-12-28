@@ -46,11 +46,21 @@ el teléfono o la computadora donde se usa.
   persistentes. Sin conexión sigue guardando local y reintenta al volver
   internet, al enfocar la app y cada 25 s. Si el teléfono está vacío y la nube
   tiene datos, pregunta antes de adoptarlos.
-- **Pendiente anotado para la siguiente iteración:** botones **Abonar /
-  Retirar** directos en cada fondo como movimientos propios, sin generar
-  egresos ficticios (hoy el fondo sube al registrar un egreso en su categoría
-  vinculada). Ver [`docs/backlog-iteraciones.md`](docs/backlog-iteraciones.md) y
-  el diseño acordado con las IAs en
+- **Fondos con abonos y retiros directos (v2.2.0):** cada tarjeta de fondo
+  (pestaña Fondos y dashboard) tiene **+ Abonar**, **− Retirar** e
+  **Historial**. El saldo se calcula siempre:
+  `saldo inicial + egresos de la categoría vinculada + abonos − retiros`.
+  Los movimientos directos viven en `fondoMovimientos[]`
+  (`{ id, fondoId, tipo: 'abono' | 'retiro', monto, fecha, persona, nota, creadoEn, actualizadoEn }`),
+  se sincronizan como cualquier registro (con tombstones) y se pueden eliminar
+  desde el historial para corregirlos. Un abono directo **no genera egreso** ni
+  cambia el presupuesto mensual. El **ahorro del mes** del Plan 2027 suma los
+  egresos de la categoría del fondo + los abonos directos − los retiros, así
+  que cada peso cuenta una sola vez. Si dos teléfonos editan el mismo
+  movimiento a la vez, la copia en conflicto se conserva marcada, **no suma al
+  saldo** y el historial permite «Usar esta versión» o eliminarla. Ver
+  [`docs/backlog-iteraciones.md`](docs/backlog-iteraciones.md) y el diseño
+  acordado con las IAs en
   [`docs/consulta-ias-nube-2026-12-28.md`](docs/consulta-ias-nube-2026-12-28.md).
 
 ## Edición Pareja — Plan 2027 (v2.0.0)
@@ -186,13 +196,16 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.1.2** (edición pareja, esquema v3), publicada en
+Versión **2.2.0** (edición pareja, esquema v4), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
-pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje) y la nube
+pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
-`docs/nube-cuentas.md`). La 2.1.1 corrige la comparación de documentos para que
-el orden de llaves que devuelve Postgres/jsonb no provoque subidas ni
-duplicados de conflicto; la 2.1.2 evita perder una captura hecha mientras la
-sincronización estaba en curso (se fusiona contra la foto inicial y se reintenta).
-Producto independiente del catálogo SistemaMaestro; no forma parte del núcleo
-de POSale ni de Centro Fit.
+`docs/nube-cuentas.md`) y **abonar / retirar directo en cada fondo** con
+historial. La 2.1.1 corrige la comparación de documentos para que el orden de
+llaves que devuelve Postgres/jsonb no provoque subidas ni duplicados de
+conflicto; la 2.1.2 evita perder una captura hecha mientras la sincronización
+estaba en curso (se fusiona contra la foto inicial y se reintenta); la 2.2.0
+agrega `fondoMovimientos[]` (migración automática v3 → v4) y suma abonos −
+retiros al saldo del fondo y al ahorro del mes del Plan 2027. Producto
+independiente del catálogo SistemaMaestro; no forma parte del núcleo de POSale
+ni de Centro Fit.

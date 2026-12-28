@@ -12,7 +12,14 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 
 - **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
   en Netlify, subido como archivos estáticos; el repo de GitHub se puede
-  conectar después si quieres despliegue automático en cada push).
+  conectar después si quieres despliegue automático en cada push). Versión
+  actual **2.2.0** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
+  directos de fondos).
+- **Actualizar ambos teléfonos antes de usar Abonar/Retirar:** la app 2.1.x no
+  conoce `fondoMovimientos[]` y, al sincronizar, lo descartaría. En cada
+  teléfono abre Clara con internet, pulsa **Actualizar** cuando aparezca el
+  aviso (o recarga la página) y confirma que Fondos ya muestra «+ Abonar» y
+  «− Retirar» antes de capturar un movimiento directo.
 - **Supabase:** proyecto `clara` (`https://kvrvkhequpiznsokkihy.supabase.co`),
   esquema `supabase/schema.sql` aplicado, registro público desactivado, dos
   cuentas creadas y agregadas a `clara_miembros`.
@@ -185,6 +192,10 @@ Diseño revisado con las IAs (ver `docs/consulta-ias-nube-2026-12-28.md`):
     `conflicto: true`.
   - Borrados: viajan en `eliminados[]` (tombstones persistentes; no se purgan
     solos) y ganan si son posteriores al registro.
+  - Los movimientos directos de fondos (`fondoMovimientos[]`: abonos y retiros)
+    se fusionan con las mismas reglas; su tombstone es `tipo: 'fondoMovimiento'`.
+    El saldo no se guarda: se recalcula como saldo inicial + egresos vinculados
+    + abonos − retiros.
   - Presupuestos, configuración y plan: gana la marca de tiempo más reciente.
   - Reemplazo total (`reemplazadoEn`): solo ocurre si alguien usa «Importar →
     Reemplazar todo»; el documento con el reemplazo más reciente gana completo.

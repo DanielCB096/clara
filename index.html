@@ -430,7 +430,7 @@
         </button>
       </div>
 
-      <p class="fondos-hint">Un fondo mide tu avance hacia una meta: suma el saldo inicial más todos los egresos de la categoría que elijas (por ejemplo, «Ahorro Japón»). Cada vez que registres un ahorro en esa categoría, el fondo sube solo.</p>
+      <p class="fondos-hint">Un fondo mide tu avance hacia una meta: saldo inicial + egresos de la categoría vinculada (por ejemplo, «Ahorro Japón») + abonos directos − retiros. Usa «+ Abonar» o «− Retirar» para mover el fondo en el acto, sin crear un ingreso ni un egreso. Un abono directo no cambia tu presupuesto mensual.</p>
 
       <form id="fondo-form" class="entry-form hidden" aria-label="Formulario de fondo">
         <input type="hidden" id="fondo-id">
@@ -612,6 +612,60 @@
         <div class="dialog-actions">
           <button class="btn btn-danger" id="confirm-yes">Sí, eliminar</button>
           <button class="btn btn-secondary" id="confirm-no">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Diálogo de abono / retiro de fondo                                -->
+    <!-- ================================================================= -->
+    <div id="fondo-mov-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fondo-mov-title">
+      <div class="dialog-card">
+        <h3 id="fondo-mov-title">Abonar al fondo</h3>
+        <p id="fondo-mov-resumen" class="dialog-detail"></p>
+        <form id="fondo-mov-form">
+          <div class="form-group">
+            <label for="fondo-mov-monto">Monto</label>
+            <input type="text" id="fondo-mov-monto" inputmode="decimal" placeholder="0.00" required autocomplete="off">
+            <span class="form-error" id="fondo-mov-error" role="alert"></span>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="fondo-mov-fecha">Fecha</label>
+              <input type="date" id="fondo-mov-fecha" required>
+            </div>
+            <div class="form-group">
+              <label for="fondo-mov-persona">¿Quién?</label>
+              <select id="fondo-mov-persona">
+                <option value="comun">Común</option>
+                <option value="el">Él</option>
+                <option value="ella">Ella</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="fondo-mov-nota">Nota (opcional)</label>
+            <input type="text" id="fondo-mov-nota" maxlength="100" placeholder="Ej: Quincena 1">
+          </div>
+          <p id="fondo-mov-preview" class="fondo-mov-preview" aria-live="polite"></p>
+          <div class="dialog-actions">
+            <button type="submit" class="btn btn-primary" id="fondo-mov-guardar">Guardar abono</button>
+            <button type="button" class="btn btn-secondary" id="fondo-mov-cancel">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Diálogo de historial de movimientos de un fondo                   -->
+    <!-- ================================================================= -->
+    <div id="fondo-hist-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fondo-hist-title">
+      <div class="dialog-card dialog-card-wide">
+        <h3 id="fondo-hist-title">Historial del fondo</h3>
+        <p id="fondo-hist-resumen" class="dialog-detail"></p>
+        <div id="fondo-hist-list" class="fondo-hist-list"></div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-primary" id="fondo-hist-close">Cerrar</button>
         </div>
       </div>
     </div>

@@ -222,8 +222,9 @@ export function etiquetaPersona(persona) {
  * v2: persona en movimientos y reglas, reglas de egreso y fondos de ahorro.
  * v3: plan 2027, medidas de salud, checklist de viaje, eliminados (tombstones)
  *     y marcas de reemplazo para la sincronización en la nube.
+ * v4: movimientos directos de fondo (abonos y retiros) en `fondoMovimientos`.
  */
-export const VERSION_ESQUEMA = 3;
+export const VERSION_ESQUEMA = 4;
 
 /**
  * Crea la estructura inicial de datos vacíos.
@@ -240,6 +241,7 @@ export function crearDatosVacios(moneda = 'MXN') {
     pendientes: [],
     reglasRecurrentes: [],
     fondos: [],
+    fondoMovimientos: [],
     plan: null,
     medidas: [],
     viaje: [],
@@ -279,6 +281,11 @@ export function migrar(datos) {
       persona: normalizarPersona(r.persona),
     })),
     fondos: Array.isArray(datos.fondos) ? datos.fondos.map((f) => ({ ...f })) : [],
+    fondoMovimientos: (Array.isArray(datos.fondoMovimientos) ? datos.fondoMovimientos : []).map((m) => ({
+      ...m,
+      tipo: m.tipo === 'retiro' ? 'retiro' : 'abono',
+      persona: normalizarPersona(m.persona),
+    })),
     plan: datos.plan && typeof datos.plan === 'object' && !Array.isArray(datos.plan)
       ? { ...datos.plan }
       : null,
@@ -867,6 +874,46 @@ export function crearFondo(input, opciones = {}) {
 }
 
 /**
+ * Crea un movimiento directo de un fondo: abono (entra dinero) o retiro (sale).
+ * Es independiente de ingresos y egresos: un abono directo NO genera un egreso
+ * presupuestario. `monto` va en centavos positivos; el signo lo da `tipo`.
+ * Los movimientos son inmutables: para corregir uno se elimina y se crea otro.
+ */
+export function crearMovimientoFondo(input, opciones = {}) {
+  const ahora = opciones.ahora || new Date();
+  const hoy = opciones.hoy || hoyLocal(ahora);
+  const tipo = input.tipo === 'abono' || input.tipo === 'retiro' ? input.tipo : null;
+  if (!tipo) throw new Error('El tipo debe ser abono o retiro.');
+  if (!input.fondoId) throw new Error('El fondo es obligatorio.');
+
+  const monto = input.monto;
+  if (!monto || monto <= 0) throw new Error('El monto debe ser mayor a 0.');
+  if (!Number.isInteger(monto)) throw new Error('El monto no es válido.');
+  if (monto > MAX_CENTAVOS) throw new Error('El monto excede el máximo permitido.');
+
+  const fecha = input.fecha;
+  if (!FECHA_ISO.test(fecha || '')) throw new Error('La fecha es obligatoria.');
+  if (fecha > hoy) throw new Error('La fecha no puede estar en el futuro.');
+
+  if (input.persona !== undefined && !esPersonaValida(input.persona)) {
+    throw new Error('La persona no es válida.');
+  }
+
+  const ts = ahora.toISOString();
+  return {
+    id: opciones.id || createId(),
+    fondoId: input.fondoId,
+    tipo,
+    monto,
+    fecha,
+    persona: normalizarPersona(input.persona),
+    nota: typeof input.nota === 'string' ? input.nota.trim() : '',
+    creadoEn: ts,
+    actualizadoEn: ts,
+  };
+}
+
+/**
  * Meses completos entre dos fechas YYYY-MM-DD (mínimo 0).
  */
 export function mesesHasta(desde, hasta) {
@@ -879,22 +926,47 @@ export function mesesHasta(desde, hasta) {
 }
 
 /**
+ * Una copia de conflicto es la versión perdedora que la fusión conserva con
+ * id `<id>-conflicto-<huella>` y `conflicto: true`. No debe sumar al saldo ni
+ * al ahorro del mes (no contar dos veces); el usuario decide si la usa o la
+ * elimina. Una edición revivida contra un borrado conserva el id original
+ * (id === conflictoDe) y sí cuenta.
+ */
+export function esCopiaConflicto(mov) {
+  return Boolean(mov && mov.conflicto && mov.conflictoDe && mov.id !== mov.conflictoDe);
+}
+
+/**
  * Calcula el estado de cada fondo:
- * actual = saldo inicial + suma de egresos de su categoría (todo el historial).
- * Devuelve los fondos con actual, faltante, porcentaje, mesesRestantes,
+ * actual = saldo inicial + egresos de su categoría (todo el historial)
+ *          + abonos directos − retiros directos.
+ * Las copias en conflicto no suman hasta que se elija una versión.
+ * El saldo siempre se calcula en memoria; nunca se guarda como verdad.
+ * Devuelve los fondos con actual, aportado (egresos vinculados), abonos,
+ * retiros, movimientos, enConflicto, faltante, porcentaje, mesesRestantes,
  * sugeridoMensual y completo.
  */
 export function calcularFondos(datos, hoy = hoyLocal()) {
   const fondos = datos.fondos || [];
   const egresos = datos.egresos || [];
+  const movimientos = datos.fondoMovimientos || [];
 
   return fondos.map((fondo) => {
     const aportado = egresos
       .filter((e) => e.categoriaId === fondo.categoriaId)
       .reduce((suma, e) => suma + e.monto, 0);
-    const actual = (fondo.saldoInicial || 0) + aportado;
+    const delFondo = movimientos.filter((m) => m && m.fondoId === fondo.id);
+    const vigentes = delFondo.filter((m) => !esCopiaConflicto(m));
+    const abonos = vigentes
+      .filter((m) => m.tipo === 'abono')
+      .reduce((suma, m) => suma + m.monto, 0);
+    const retiros = vigentes
+      .filter((m) => m.tipo === 'retiro')
+      .reduce((suma, m) => suma + m.monto, 0);
+
+    const actual = (fondo.saldoInicial || 0) + aportado + abonos - retiros;
     const faltante = Math.max(0, fondo.objetivo - actual);
-    const porcentaje = fondo.objetivo > 0
+    const porcentaje = fondo.objetivo > 0 && actual > 0
       ? Math.min(100, Math.round((actual / fondo.objetivo) * 100))
       : 0;
     const mesesRestantes = fondo.fechaObjetivo ? mesesHasta(hoy, fondo.fechaObjetivo) : null;
@@ -905,6 +977,10 @@ export function calcularFondos(datos, hoy = hoyLocal()) {
     return {
       ...fondo,
       aportado,
+      abonos,
+      retiros,
+      movimientos: delFondo.length,
+      enConflicto: delFondo.length - vigentes.length,
       actual,
       faltante,
       porcentaje,
@@ -1010,8 +1086,14 @@ export function metaAhorroDelMes(plan, mes) {
 }
 
 /**
- * Resumen del Plan 2027 para un mes: meta de ahorro del mes, ahorro real
- * (egresos del mes en la categoría del fondo) y avance del fondo.
+ * Resumen del Plan 2027 para un mes: meta de ahorro del mes, ahorro real y
+ * avance del fondo.
+ *
+ * Ahorro del mes = egresos del mes en la categoría del fondo (camino clásico)
+ *                + abonos directos del mes al fondo del plan
+ *                − retiros directos del mes de ese fondo.
+ * Así da igual si el aporte se registra como egreso «Ahorro Japón» o con el
+ * botón «+ Abonar»: cada peso cuenta una sola vez. Un retiro resta.
  */
 export function resumenPlan(datos, mes, hoy = hoyLocal()) {
   const plan = datos.plan;
@@ -1022,17 +1104,32 @@ export function resumenPlan(datos, mes, hoy = hoyLocal()) {
     : null;
   const categoriaAhorro = fondo ? fondo.categoriaId : (plan.categoriaAhorroId || null);
   const metaAhorro = metaAhorroDelMes(plan, mes);
-  const ahorroMes = categoriaAhorro
+
+  const egresosMes = categoriaAhorro
     ? (datos.egresos || [])
       .filter((e) => e.categoriaId === categoriaAhorro && mesDe(e.fecha) === mes)
       .reduce((suma, e) => suma + e.monto, 0)
     : 0;
-  const porcentajeAhorro = metaAhorro ? Math.min(100, Math.round((ahorroMes / metaAhorro) * 100)) : 0;
+  const movsPlan = fondo
+    ? (datos.fondoMovimientos || []).filter((m) => m && m.fondoId === fondo.id && !esCopiaConflicto(m) && mesDe(m.fecha) === mes)
+    : [];
+  const abonosMes = movsPlan
+    .filter((m) => m.tipo === 'abono')
+    .reduce((suma, m) => suma + m.monto, 0);
+  const retirosMes = movsPlan
+    .filter((m) => m.tipo === 'retiro')
+    .reduce((suma, m) => suma + m.monto, 0);
+
+  const ahorroMes = egresosMes + abonosMes - retirosMes;
+  const porcentajeAhorro = metaAhorro && ahorroMes > 0
+    ? Math.min(100, Math.round((ahorroMes / metaAhorro) * 100))
+    : 0;
 
   return {
     nombre: plan.nombre || 'Plan',
     metaAhorro,
     ahorroMes,
+    ahorroMesDetalle: { egresos: egresosMes, abonos: abonosMes, retiros: retirosMes },
     porcentajeAhorro,
     completoMes: Boolean(metaAhorro) && ahorroMes >= metaAhorro,
     fondo,
@@ -1210,6 +1307,7 @@ export function fusionarDocumentos(local, remoto) {
     ['pendientes', 'pendiente', true],
     ['reglasRecurrentes', 'regla', true],
     ['fondos', 'fondo', true],
+    ['fondoMovimientos', 'fondoMovimiento', true],
     ['medidas', 'medida', true],
     ['viaje', 'viaje', true],
     ['categoriasIngresos', 'categoriaIngreso', false],
@@ -1322,6 +1420,7 @@ export function fusionarDocumentos3(local, remoto, base = null) {
     ['pendientes', 'pendiente', true],
     ['reglasRecurrentes', 'regla', true],
     ['fondos', 'fondo', true],
+    ['fondoMovimientos', 'fondoMovimiento', true],
     ['medidas', 'medida', true],
     ['viaje', 'viaje', true],
     ['categoriasIngresos', 'categoriaIngreso', false],
@@ -1546,6 +1645,29 @@ export function desempaquetarRespaldo(content) {
 }
 
 /**
+ * Valida la forma de un movimiento directo de fondo.
+ * Devuelve un mensaje de error o null si es válido.
+ */
+function validarMovimientoFondo(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) {
+    return 'Un movimiento de fondo no tiene una estructura válida.';
+  }
+  if (m.tipo !== 'abono' && m.tipo !== 'retiro') {
+    return 'Un movimiento de fondo tiene un tipo inválido (debe ser abono o retiro).';
+  }
+  if (typeof m.fondoId !== 'string' || !m.fondoId) {
+    return 'Un movimiento de fondo no indica a qué fondo pertenece.';
+  }
+  if (typeof m.monto !== 'number' || m.monto <= 0 || !Number.isInteger(m.monto)) {
+    return 'Un movimiento de fondo tiene un monto inválido.';
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(m.fecha || '')) {
+    return 'Un movimiento de fondo tiene una fecha inválida.';
+  }
+  return null;
+}
+
+/**
  * Valida un archivo de respaldo importado.
  * Retorna { valido: true, datos, sobre, legado } o { valido: false, error }.
  */
@@ -1560,7 +1682,7 @@ export function validarRespaldo(content) {
   }
 
   // Validar arrays
-  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes', 'fondos', 'medidas', 'viaje', 'eliminados'];
+  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes', 'fondos', 'fondoMovimientos', 'medidas', 'viaje', 'eliminados'];
   for (const campo of camposArray) {
     if (datos[campo] !== undefined && !Array.isArray(datos[campo])) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
@@ -1581,6 +1703,12 @@ export function validarRespaldo(content) {
     if (fondo.saldoInicial !== undefined && (!Number.isInteger(fondo.saldoInicial) || fondo.saldoInicial < 0)) {
       return { valido: false, error: 'Un fondo tiene un saldo inicial inválido.' };
     }
+  }
+
+  // Validar movimientos directos de fondos (abonos/retiros), si vienen
+  for (const mov of datos.fondoMovimientos || []) {
+    const error = validarMovimientoFondo(mov);
+    if (error) return { valido: false, error };
   }
 
   // Validar montos enteros positivos
@@ -1706,6 +1834,7 @@ export function fusionarDatos(actuales, importados) {
   const pendientesActuales = idSet(actuales.pendientes || []);
   const reglasActuales = idSet(actuales.reglasRecurrentes || []);
   const fondosActuales = idSet(actuales.fondos || []);
+  const fondoMovimientosActuales = idSet(actuales.fondoMovimientos || []);
   const categoriasIngresosActuales = idSet(actuales.categoriasIngresos || []);
   const categoriasEgresosActuales = idSet(actuales.categoriasEgresos || []);
 
@@ -1742,6 +1871,7 @@ export function fusionarDatos(actuales, importados) {
   const nuevosPendientes = fusionarMapa(pendientesActuales, importados.pendientes || []);
   const nuevasReglas = fusionarMapa(reglasActuales, importados.reglasRecurrentes || []);
   const nuevosFondos = fusionarMapa(fondosActuales, importados.fondos || []);
+  const nuevosFondoMovimientos = fusionarMapa(fondoMovimientosActuales, importados.fondoMovimientos || []);
   const nuevasMedidas = fusionarMapa(idSet(actuales.medidas || []), importados.medidas || []);
   const nuevoViaje = fusionarMapa(idSet(actuales.viaje || []), importados.viaje || []);
   const nuevasCatsIngresos = fusionarMapa(categoriasIngresosActuales, importados.categoriasIngresos || []);
@@ -1761,6 +1891,7 @@ export function fusionarDatos(actuales, importados) {
     pendientes: nuevosPendientes,
     reglasRecurrentes: nuevasReglas,
     fondos: nuevosFondos,
+    fondoMovimientos: nuevosFondoMovimientos,
     medidas: nuevasMedidas,
     viaje: nuevoViaje,
     plan,
@@ -1879,9 +2010,9 @@ export function validarDatosGuardados(datos) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
     }
   }
-  // Campos de versiones anteriores (fondos, plan, medidas, viaje, eliminados)
-  // pueden faltar; migrar() los completa.
-  for (const campo of ['fondos', 'medidas', 'viaje', 'eliminados']) {
+  // Campos de versiones anteriores (fondos, movimientos de fondos, plan,
+  // medidas, viaje, eliminados) pueden faltar; migrar() los completa.
+  for (const campo of ['fondos', 'fondoMovimientos', 'medidas', 'viaje', 'eliminados']) {
     if (datos[campo] !== undefined && !Array.isArray(datos[campo])) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
     }
@@ -1899,6 +2030,10 @@ export function validarDatosGuardados(datos) {
     if (fondo.saldoInicial !== undefined && (!Number.isInteger(fondo.saldoInicial) || fondo.saldoInicial < 0)) {
       return { valido: false, error: 'Un fondo tiene un saldo inicial inválido.' };
     }
+  }
+  for (const mov of datos.fondoMovimientos || []) {
+    const error = validarMovimientoFondo(mov);
+    if (error) return { valido: false, error };
   }
 
   const fechaPattern = /^\d{4}-\d{2}-\d{2}$/;
