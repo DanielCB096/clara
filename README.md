@@ -92,8 +92,10 @@ de ahorro de Japón 2027-2028:
 - **Semilla del plan** en [`semilla/plan-2027.json`](semilla/plan-2027.json): un
   respaldo verificable con las categorías, los presupuestos del plan, las reglas
   de sueldo y gastos fijos, el Fondo Japón ($8,000 iniciales, meta $123,000 al
-  15-may-2028) y los pendientes de las compuertas. Se regenera con
-  `node scripts/generar-semilla-plan-2027.mjs`.
+  15-may-2028), el fondo **Emergencias coche** ($500 iniciales, meta $10,000,
+  alimentado con una regla mensual de $500 en la categoría «Emergencias coche»
+  —antes Mantenimiento coche—) y los pendientes de las compuertas. Se regenera
+  con `node scripts/generar-semilla-plan-2027.mjs`.
 
 ### Cómo usar la semilla
 
@@ -210,7 +212,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.4.0** (edición pareja, esquema v4), publicada en
+Versión **2.4.1** (edición pareja, esquema v4), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
@@ -229,6 +231,9 @@ cada abono se registre también como egreso en la categoría del fondo y cada
 retiro como ingreso en «Retiro de fondos», para que el movimiento se vea en
 Inicio y en el presupuesto sin contar dos veces en el fondo ni en el Plan; la
 2.4.0 permite **editar las reglas recurrentes** (monto, categoría, frecuencia,
-persona y nota) sin perder los movimientos ya generados. Producto independiente
-del catálogo SistemaMaestro; no forma parte del núcleo de POSale ni de Centro
-Fit.
+persona y nota) sin perder los movimientos ya generados; la 2.4.1 reasigna el
+presupuesto de $500 de «Mantenimiento coche» al nuevo fondo **Emergencias
+coche** (meta $10,000, $500/mes mediante una regla recurrente en la categoría
+«Emergencias coche») y las tarjetas de fondos sin fecha meta ya no muestran un
+“sugerido mensual” engañoso. Producto independiente del catálogo SistemaMaestro;
+no forma parte del núcleo de POSale ni de Centro Fit.

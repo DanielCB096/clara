@@ -1315,7 +1315,7 @@ function tarjetaFondo(f, moneda, compacta = false) {
       metaTexto += ` · ${f.mesesRestantes} ${f.mesesRestantes === 1 ? 'mes' : 'meses'} · sugerido ${formatearMonto(f.sugeridoMensual, moneda)}/mes`;
     }
   } else if (!f.completo) {
-    metaTexto = `Sin fecha · sugerido ${formatearMonto(f.sugeridoMensual, moneda)}/mes`;
+    metaTexto = 'Sin fecha meta';
   }
   const idSeguro = escaparHTML(f.id);
   const sinSaldo = f.actual <= 0;

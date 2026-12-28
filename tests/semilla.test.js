@@ -54,15 +54,32 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
     assert.equal(regla.frecuencia, 'mensual');
   }
 
-  // Fondo Japón: $8,000 iniciales, meta $123,000, fecha 2028-05-15.
-  assert.equal(d.fondos.length, 1);
-  const [fondo] = calcularFondos(d, '2026-12-28');
+  // Fondos: Fondo Japón ($8,000 iniciales, meta $123,000, 2028-05-15) y
+  // Emergencias coche ($500 iniciales, meta $10,000, alimentado con $500/mes).
+  assert.equal(d.fondos.length, 2);
+  const [fondo, fondoCoche] = calcularFondos(d, '2026-12-28');
   assert.equal(fondo.nombre, 'Fondo Japón');
   assert.equal(fondo.actual, 800000);
   assert.equal(fondo.objetivo, 12300000);
   assert.equal(fondo.fechaObjetivo, '2028-05-15');
   assert.equal(fondo.mesesRestantes, 17);
   assert.equal(fondo.sugeridoMensual, 676471);
+
+  assert.equal(fondoCoche.nombre, 'Emergencias coche');
+  assert.equal(fondoCoche.categoriaId, 'cat-egr-mantenimiento-auto');
+  assert.equal(fondoCoche.saldoInicial, 50000);
+  assert.equal(fondoCoche.objetivo, 1000000);
+  assert.equal(fondoCoche.actual, 50000);
+  assert.equal(fondoCoche.nota, 'para cualquier urgencia del coche');
+  assert.equal(d.presupuestos['cat-egr-mantenimiento-auto'], 50000);
+  assert.equal(d.categoriasEgresos.find((c) => c.id === 'cat-egr-mantenimiento-auto').nombre, 'Emergencias coche');
+  const reglaCoche = d.reglasRecurrentes.find((r) => r.id === 'regla-emergencias-coche');
+  assert.ok(reglaCoche);
+  assert.equal(reglaCoche.monto, 50000);
+  assert.equal(reglaCoche.categoriaId, 'cat-egr-mantenimiento-auto');
+  assert.equal(reglaCoche.frecuencia, 'mensual');
+  assert.equal(reglaCoche.activa, true);
+  assert.equal(d.reglasRecurrentes.some((r) => r.id === 'regla-mantenimiento-auto'), false);
 
   // Plan 2027 ligado al Fondo Japón: enero $4,000; feb-mar $6,000; abril+ $7,000.
   assert.ok(d.plan);
@@ -108,7 +125,7 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
 
   // Conteos del respaldo
   const conteo = contarRegistros(d);
-  assert.equal(conteo.fondos, 1);
+  assert.equal(conteo.fondos, 2);
   assert.equal(conteo.reglas, 10);
   assert.equal(conteo.pendientes, 6);
 });

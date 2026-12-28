@@ -13,7 +13,7 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 - **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
   en Netlify, subido como archivos estáticos; el repo de GitHub se puede
   conectar después si quieres despliegue automático en cada push). Versión
-  actual **2.4.0** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
+  actual **2.4.1** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
   de fondos vinculados a un egreso en la categoría del fondo o a un ingreso en
   «Retiro de fondos»; nombres visibles Dani 🐥 y Pris ❤️; sin menciones al
   respaldo personal de $50,000 en la app).

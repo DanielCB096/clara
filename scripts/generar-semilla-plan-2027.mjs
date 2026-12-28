@@ -4,7 +4,7 @@
 // Uso: node scripts/generar-semilla-plan-2027.mjs
 // Escribe semilla/plan-2027.json (respaldo verificable listo para importar).
 // No incluye movimientos: solo categorías, presupuestos, reglas recurrentes,
-// un fondo (Fondo Japón) y los pendientes (compuertas del plan).
+// dos fondos (Fondo Japón y Emergencias coche) y los pendientes (compuertas del plan).
 // ============================================================================
 
 import { writeFile, mkdir } from 'node:fs/promises';
@@ -52,7 +52,7 @@ datos.categoriasEgresos = [
   { id: 'cat-egr-celular', nombre: 'Celular', color: '#00838f', sistema: false },
   { id: 'cat-egr-seguro-auto', nombre: 'Seguro coche', color: '#4527a0', sistema: false },
   { id: 'cat-egr-gasolina', nombre: 'Gasolina', color: '#5d4037', sistema: false },
-  { id: 'cat-egr-mantenimiento-auto', nombre: 'Mantenimiento coche', color: '#6d4c41', sistema: false },
+  { id: 'cat-egr-mantenimiento-auto', nombre: 'Emergencias coche', color: '#6d4c41', sistema: false },
   { id: 'cat-egr-suscripciones', nombre: 'Suscripciones', color: '#d84315', sistema: false },
   { id: 'cat-egr-super', nombre: 'Despensa / súper', color: '#2e7d32', sistema: false },
   { id: 'cat-egr-tianguis', nombre: 'Tianguis / frutería', color: '#558b2f', sistema: false },
@@ -80,7 +80,7 @@ datos.presupuestos = {
   'cat-egr-celular': 15000,               // $150
   'cat-egr-seguro-auto': 55000,           // $550
   'cat-egr-gasolina': 120000,             // $1,200
-  'cat-egr-mantenimiento-auto': 50000,    // $500
+  'cat-egr-mantenimiento-auto': 50000,    // $500 Emergencias coche (fondo)
   'cat-egr-suscripciones': 13000,         // $130 (una sola plataforma activa)
   'cat-egr-super': 530000,                // $5,300
   'cat-egr-tianguis': 170000,             // $1,700  → despensa total $7,000
@@ -115,7 +115,7 @@ const fijos = [
   ['regla-celular', 'cat-egr-celular', 15000, 'Celular', 'comun'],
   ['regla-seguro-auto', 'cat-egr-seguro-auto', 55000, 'Seguro coche', 'comun'],
   ['regla-gasolina', 'cat-egr-gasolina', 120000, 'Gasolina', 'comun'],
-  ['regla-mantenimiento-auto', 'cat-egr-mantenimiento-auto', 50000, 'Mantenimiento coche (promedio)', 'comun'],
+  ['regla-emergencias-coche', 'cat-egr-mantenimiento-auto', 50000, 'Emergencias coche', 'comun'],
   ['regla-suscripciones', 'cat-egr-suscripciones', 13000, 'Suscripciones (una sola activa)', 'comun'],
 ];
 
@@ -138,6 +138,17 @@ datos.fondos.push(crearFondo({
   fechaObjetivo: '2028-05-15',
   nota: 'Meta de ahorro conjunto. Cada egreso en «Ahorro Japón» suma aquí.',
 }, { id: 'fondo-japon', ahora: AHORA }));
+
+// Fondo para emergencias del coche: $500 iniciales, meta $10,000; lo alimenta
+// la regla mensual de $500 en «Emergencias coche» (antes Mantenimiento coche).
+datos.fondos.push(crearFondo({
+  nombre: 'Emergencias coche',
+  categoriaId: 'cat-egr-mantenimiento-auto',
+  saldoInicial: 50000,
+  objetivo: 1000000,
+  fechaObjetivo: '',
+  nota: 'para cualquier urgencia del coche',
+}, { id: 'fondo-emergencias-coche', ahora: AHORA }));
 
 // ---------------------------------------------------------------------------
 // 4b. Plan 2027: meta de ahorro mensual (4/6/6/7) ligada al Fondo Japón

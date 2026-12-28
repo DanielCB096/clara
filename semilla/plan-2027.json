@@ -7,12 +7,12 @@
     "egresos": 0,
     "pendientes": 6,
     "reglas": 10,
-    "fondos": 1,
+    "fondos": 2,
     "total": 6
   },
   "checksum": {
     "algoritmo": "SHA-256",
-    "valor": "640b222edd6881ef17013ac6601d68ceb5b392c3bd54db981795138570063cae"
+    "valor": "a88588c158e1884ca3e72f22eff48a58aa1720643c5b190c147452a977b33173"
   },
   "datos": {
     "version": 4,
@@ -98,7 +98,7 @@
       },
       {
         "id": "cat-egr-mantenimiento-auto",
-        "nombre": "Mantenimiento coche",
+        "nombre": "Emergencias coche",
         "color": "#6d4c41",
         "sistema": false
       },
@@ -368,11 +368,11 @@
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       },
       {
-        "id": "regla-mantenimiento-auto",
+        "id": "regla-emergencias-coche",
         "tipo": "egreso",
         "monto": 50000,
         "categoriaId": "cat-egr-mantenimiento-auto",
-        "nota": "Mantenimiento coche (promedio)",
+        "nota": "Emergencias coche",
         "frecuencia": "mensual",
         "fechaInicio": "2027-01-01",
         "persona": "comun",
@@ -405,6 +405,17 @@
         "objetivo": 12300000,
         "fechaObjetivo": "2028-05-15",
         "nota": "Meta de ahorro conjunto. Cada egreso en «Ahorro Japón» suma aquí.",
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "fondo-emergencias-coche",
+        "nombre": "Emergencias coche",
+        "categoriaId": "cat-egr-mantenimiento-auto",
+        "saldoInicial": 50000,
+        "objetivo": 1000000,
+        "fechaObjetivo": "",
+        "nota": "para cualquier urgencia del coche",
         "creadoEn": "2026-12-28T18:00:00.000Z",
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       }
