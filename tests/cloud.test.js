@@ -9,6 +9,9 @@ import {
   guardarDocumentoNube,
   sesionPorVencer,
   asegurarSesionNube,
+  parsearHashAutenticacion,
+  solicitarRecuperacionNube,
+  restablecerPasswordNube,
 } from '../cloud.js';
 
 const CONFIG = { url: 'https://demo.supabase.co/', anonKey: 'anon-publica', docId: 'pareja' };
@@ -154,4 +157,82 @@ test('guardarDocumentoNube: RPC condicional por versión (ok y conflicto)', asyn
   assert.equal(rc.ok, false);
   assert.equal(rc.version, 5);
   assert.deepEqual(rc.documento, { version: 3, ingresos: [{ id: 'i-otro' }] });
+});
+
+// ---------------------------------------------------------------------------
+// Recuperación de contraseña
+// ---------------------------------------------------------------------------
+
+test('parsearHashAutenticacion: lee tokens de recuperación y errores del hash', () => {
+  const ok = parsearHashAutenticacion('#access_token=abc&refresh_token=def&expires_in=3600&token_type=bearer&type=recovery');
+  assert.deepEqual(ok, {
+    type: 'recovery',
+    accessToken: 'abc',
+    refreshToken: 'def',
+    error: '',
+    errorDescription: '',
+  });
+
+  const err = parsearHashAutenticacion('#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&type=recovery');
+  assert.equal(err.type, 'recovery');
+  assert.equal(err.error, 'access_denied');
+  assert.match(err.errorDescription, /invalid|expired/i);
+  assert.equal(err.accessToken, '');
+
+  assert.equal(parsearHashAutenticacion(''), null);
+  assert.equal(parsearHashAutenticacion('#seccion'), null);
+  assert.equal(parsearHashAutenticacion('#foo=bar'), null);
+});
+
+test('solicitarRecuperacionNube: envía el correo con redirect_to y traduce errores', async () => {
+  let llamada = null;
+  const fetchImpl = async (url, opciones) => {
+    llamada = { url, opciones };
+    return respuesta(200, {});
+  };
+  const ok = await solicitarRecuperacionNube(CONFIG, ' daniel@example.com ', {
+    redirectTo: 'https://clara-pareja.netlify.app/',
+    fetchImpl,
+  });
+  assert.equal(ok, true);
+  assert.equal(llamada.url, 'https://demo.supabase.co/auth/v1/recover?redirect_to=https%3A%2F%2Fclara-pareja.netlify.app%2F');
+  assert.equal(llamada.opciones.method, 'POST');
+  assert.equal(llamada.opciones.headers.apikey, 'anon-publica');
+  assert.deepEqual(JSON.parse(llamada.opciones.body), { email: 'daniel@example.com' });
+
+  // Sin redirect_to no se agrega query.
+  let urlSin = '';
+  await solicitarRecuperacionNube(CONFIG, 'a@b.co', { fetchImpl: async (url) => { urlSin = url; return respuesta(200, {}); } });
+  assert.equal(urlSin, 'https://demo.supabase.co/auth/v1/recover');
+
+  await assert.rejects(() => solicitarRecuperacionNube(CONFIG, 'no-es-correo', { fetchImpl }), /correo válido/i);
+  await assert.rejects(() => solicitarRecuperacionNube(CONFIG, 'a@b.co', { fetchImpl: async () => respuesta(429, { msg: 'rate limit' }) }), /demasiados correos/i);
+  await assert.rejects(() => solicitarRecuperacionNube(CONFIG, 'a@b.co', { fetchImpl: async () => respuesta(400, { msg: 'User not found' }) }), /si el correo está registrado/i);
+  await assert.rejects(() => solicitarRecuperacionNube(CONFIG, 'a@b.co', { fetchImpl: async () => { throw new Error('x'); } }), /No hay conexión/i);
+});
+
+test('restablecerPasswordNube: PUT /auth/v1/user con Bearer y validaciones', async () => {
+  let llamada = null;
+  const fetchImpl = async (url, opciones) => {
+    llamada = { url, opciones };
+    return respuesta(200, { id: 'u-1', email: 'a@b.co' });
+  };
+  const r = await restablecerPasswordNube(CONFIG, 'token-recovery', 'NuevaClave123', { fetchImpl });
+  assert.equal(r.id, 'u-1');
+  assert.equal(llamada.url, 'https://demo.supabase.co/auth/v1/user');
+  assert.equal(llamada.opciones.method, 'PUT');
+  assert.equal(llamada.opciones.headers.apikey, 'anon-publica');
+  assert.equal(llamada.opciones.headers.Authorization, 'Bearer token-recovery');
+  assert.deepEqual(JSON.parse(llamada.opciones.body), { password: 'NuevaClave123' });
+
+  await assert.rejects(() => restablecerPasswordNube(CONFIG, '', 'NuevaClave123', { fetchImpl }), /enlace de recuperación/i);
+  await assert.rejects(() => restablecerPasswordNube(CONFIG, 'tok', 'corta', { fetchImpl }), /al menos 8/i);
+  await assert.rejects(
+    () => restablecerPasswordNube(CONFIG, 'tok', 'NuevaClave123', { fetchImpl: async () => respuesta(401, { msg: 'invalid JWT' }) }),
+    /expiró o no es válido/i
+  );
+  await assert.rejects(
+    () => restablecerPasswordNube(CONFIG, 'tok', 'NuevaClave123', { fetchImpl: async () => respuesta(422, { error_code: 'weak_password', msg: 'weak' }) }),
+    /no cumple los requisitos/i
+  );
 });

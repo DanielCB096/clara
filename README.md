@@ -57,6 +57,18 @@ el teléfono o la computadora donde se usa.
   fondos, plan, salud, viaje). Si no hay `cloud-config.json`, la app sigue
   siendo 100 % local. Guía paso a paso: [`docs/nube-cuentas.md`](docs/nube-cuentas.md)
   y [`supabase/schema.sql`](supabase/schema.sql).
+- **Recuperar contraseña (v2.6.0):** en **Cuenta y sincronización →
+  ¿Olvidaste tu contraseña?** se escribe el correo y Supabase envía un enlace
+  de recuperación; al abrirlo, Clara pide la nueva contraseña (mínimo 8
+  caracteres) y la guarda. Requiere tener configurados el Site URL
+  (`https://clara-pareja.netlify.app`) y la Redirect URL
+  (`https://clara-pareja.netlify.app/**`) en Supabase → Authentication → URL
+  Configuration. Si el correo no llega, se puede restablecer a mano desde el
+  panel de Supabase (Authentication → Users).
+- **Pruebas:** `npm test` (lógica, Node) y `npm run test:ui` (interfaz con
+  **Playwright** usando el Chrome instalado; levanta el servidor local solo e
+  intercepta `cloud-config.json` para no tocar la nube real). `npm run test:all`
+  corre ambas.
 - **Sincronización sin servidor propio:** la app baja el documento y su versión,
   fusiona en **tres vías** (base = última copia sincronizada) y guarda con una
   **RPC condicional** (`guardar_clara_doc`); si otro teléfono escribió antes,
@@ -192,7 +204,8 @@ teléfono.
 - `cloud.js`: cliente mínimo de Supabase Auth + PostgREST para la nube opcional (sin SDK).
 - `cloud-config.json`: URL y clave pública (*publishable* o `anon`) del proyecto Supabase; vacío = modo local.
 - `supabase/schema.sql`: tablas, RLS y lista de miembros para la nube.
-- `tests/`: pruebas de la lógica, el almacenamiento, la recuperación, los respaldos, el cierre semanal, personas, fondos, reglas de egreso, CSV, la semilla, plan/salud/viaje, fusión en la nube y cliente de nube.
+- `tests/`: pruebas de la lógica, el almacenamiento, la recuperación, los respaldos, el cierre semanal, personas, fondos, reglas de egreso, CSV, la semilla, plan/salud/viaje, cotizaciones de vuelos, fusión en la nube y cliente de nube (incluida la recuperación de contraseña).
+- `e2e/` y `playwright.config.js`: pruebas de interfaz con Playwright (captura rápida, fondos vinculados, semilla con vuelos y recurrentes, recuperación de contraseña).
 - `semilla/plan-2027.json`: respaldo verificable con categorías, presupuestos, reglas, Fondo Japón, Plan 2027, checklist del viaje y pendientes.
 - `scripts/generar-semilla-plan-2027.mjs`: regenera la semilla.
 
@@ -211,8 +224,12 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
   guardar, al enfocar la app y cada 25 s.
 - Sin cuentas bancarias ni conciliación automática.
 - Sin CFDI ni funciones fiscales.
-- La nube usa Supabase Auth sin recuperación de contraseña dentro de la app
-  (se restablece desde el panel de Supabase) y contraseñas únicas por persona.
+- La nube usa Supabase Auth con recuperación de contraseña por correo dentro de
+  la app (v2.6.0) y contraseñas únicas por persona; si el correo de recuperación
+  no llega, se puede restablecer desde el panel de Supabase.
+- La recuperación por correo depende del servicio de correo de Supabase (en el
+  plan gratuito tiene límite de envíos por hora); si se alcanza el límite, hay
+  que esperar unos minutos o restablecer desde el panel.
 - En iPhone, el sistema puede borrar el almacenamiento de una PWA sin uso; el respaldo externo sigue siendo obligatorio.
 - Los tokens de sesión viven en `localStorage`; la CSP y el escape de todo texto
   reducen el riesgo de XSS, pero conviene usar el navegador sin extensiones
@@ -222,7 +239,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.5.0** (edición pareja, esquema v5), publicada en
+Versión **2.6.0** (edición pareja, esquema v5), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
@@ -247,5 +264,7 @@ coche** (meta $10,000, $500/mes mediante una regla recurrente en la categoría
 «Emergencias coche») y las tarjetas de fondos sin fecha meta ya no muestran un
 “sugerido mensual” engañoso; la 2.5.0 agrega las capturas de vuelos de
 referencia dentro de Plan y las cotizaciones nuevas con comparación de precio,
-con `cotizacionesVuelo[]` en el esquema v5. Producto independiente del catálogo
-SistemaMaestro; no forma parte del núcleo de POSale ni de Centro Fit.
+con `cotizacionesVuelo[]` en el esquema v5; la 2.6.0 agrega la recuperación de
+contraseña por correo dentro de la app y las pruebas de interfaz con Playwright
+(`e2e/`). Producto independiente del catálogo SistemaMaestro; no forma parte
+del núcleo de POSale ni de Centro Fit.

@@ -13,12 +13,21 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 - **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
   en Netlify, subido como archivos estáticos; el repo de GitHub se puede
   conectar después si quieres despliegue automático en cada push). Versión
-  actual **2.5.0** (esquema v5 con `fondoMovimientos[]` y
+  actual **2.6.0** (esquema v5 con `fondoMovimientos[]` y
   `cotizacionesVuelo[]` para las cotizaciones de vuelos con captura; nombres
   visibles Dani 🐥 y Pris ❤️; sin menciones al respaldo personal de $50,000 en
   la app). Las capturas de referencia están en `vuelos/` como archivos
   estáticos (no ocupan espacio en el documento); las capturas nuevas se
-  comprimen y se guardan como data URL dentro de la cotización.
+  comprimen y se guardan como data URL dentro de la cotización. Incluye
+  recuperación de contraseña por correo desde **Cuenta y sincronización**.
+- **Recuperación de contraseña (Supabase URL Configuration):** el Site URL
+  quedó en `https://clara-pareja.netlify.app` y la Redirect URL
+  `https://clara-pareja.netlify.app/**` para que el enlace del correo regrese a
+  la app y Clara pueda pedir la nueva contraseña. Si algún día cambian de
+  dominio, actualicen ambos valores en Supabase → Authentication → URL
+  Configuration. El correo usa el servicio incluido de Supabase (límite de
+  envíos por hora en el plan gratuito); si no llega, se restablece desde
+  Authentication → Users.
 - **Actualizar ambos teléfonos antes de usar Abonar/Retirar o guardar cotizaciones de vuelos:** una app anterior a la 2.2 no conoce `fondoMovimientos[]` y una anterior a la 2.5 no conoce `cotizacionesVuelo[]`; al sincronizar los descartaría. En cada teléfono abre Clara con internet, pulsa **Actualizar** cuando aparezca el aviso (o recarga la página) y confirma que Plan ya muestra **Vuelos de referencia** y Fondos «+ Abonar» / «− Retirar» antes de capturar datos nuevos.
 - **Supabase:** proyecto `clara` (`https://kvrvkhequpiznsokkihy.supabase.co`),
   esquema `supabase/schema.sql` aplicado, registro público desactivado, dos

@@ -934,10 +934,27 @@
               <label for="cuenta-password">Contraseña</label>
               <input type="password" id="cuenta-password" autocomplete="current-password" required>
             </div>
+            <button type="button" id="cuenta-olvide" class="btn btn-link btn-sm cuenta-olvide">¿Olvidaste tu contraseña?</button>
             <p id="cuenta-error" class="form-error" role="alert"></p>
             <div class="dialog-actions">
               <button type="submit" class="btn btn-primary">Iniciar sesión</button>
               <button type="button" class="btn btn-secondary" id="cuenta-cancel">Cerrar</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="cuenta-recuperar" class="hidden">
+          <p class="dialog-detail">Escribe tu correo y te enviaremos un enlace para restablecer tu contraseña. Revisa también la carpeta de spam.</p>
+          <form id="recuperar-form">
+            <div class="form-group">
+              <label for="recuperar-email">Correo</label>
+              <input type="email" id="recuperar-email" autocomplete="username" required>
+            </div>
+            <p id="recuperar-error" class="form-error" role="alert"></p>
+            <p id="recuperar-msg" class="dialog-detail hidden" role="status"></p>
+            <div class="dialog-actions dialog-actions-column">
+              <button type="submit" class="btn btn-primary" id="recuperar-enviar">Enviar enlace</button>
+              <button type="button" class="btn btn-secondary" id="recuperar-volver">Volver a iniciar sesión</button>
             </div>
           </form>
         </div>
@@ -959,6 +976,33 @@
             <button type="button" id="cuenta-decision-cancel" class="btn btn-secondary">Ahora no (seguir local)</button>
             <button type="button" id="cuenta-decision-logout" class="btn btn-link">Cerrar sesión</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Diálogo: restablecer contraseña (enlace del correo)               -->
+    <!-- ================================================================= -->
+    <div id="reset-dialog" class="dialog-overlay reset-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+      <div class="dialog-card">
+        <h3 id="reset-title">Restablecer contraseña</h3>
+        <p id="reset-intro" class="dialog-detail">Escribe tu nueva contraseña para Clara (mínimo 8 caracteres).</p>
+        <p id="reset-error" class="form-error" role="alert"></p>
+        <form id="reset-form">
+          <div class="form-group">
+            <label for="reset-password">Nueva contraseña</label>
+            <input type="password" id="reset-password" autocomplete="new-password" minlength="8" required>
+          </div>
+          <div class="form-group">
+            <label for="reset-password2">Repite la contraseña</label>
+            <input type="password" id="reset-password2" autocomplete="new-password" minlength="8" required>
+          </div>
+          <div class="dialog-actions dialog-actions-column">
+            <button type="submit" class="btn btn-primary" id="reset-guardar">Guardar contraseña</button>
+          </div>
+        </form>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" id="reset-cerrar">Cerrar</button>
         </div>
       </div>
     </div>

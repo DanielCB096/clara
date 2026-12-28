@@ -2143,6 +2143,16 @@ body {
 .viaje-item.completed .entry-item-checkbox { opacity: 0.8; }
 
 #cuenta-error { min-height: 1.2em; }
+.cuenta-olvide {
+  display: inline-block;
+  padding: 0;
+  margin: -4px 0 8px;
+  font-size: var(--font-size-sm);
+  align-self: flex-start;
+}
+.reset-overlay { z-index: 520; }
+#reset-dialog .dialog-actions + .dialog-actions { margin-top: var(--spacing-sm); }
+#recuperar-msg { color: var(--color-income); }
 #cuenta-dialog code,
 .plan-card code {
   word-break: break-word;

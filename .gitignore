@@ -4,3 +4,7 @@ npm-debug.log*
 Thumbs.db
 *.log
 .coverage
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

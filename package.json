@@ -1,15 +1,20 @@
 {
   "name": "clara",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "type": "module",
   "description": "Clara - Finanzas personales en pareja, offline-first, sin servidor.",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test tests/*.test.js",
+    "test:ui": "playwright test",
+    "test:all": "npm test && npm run test:ui",
     "check": "node --check core.js && node --check storage.js && node --check cloud.js && node --check app.js && node --check server.mjs && node --check sw.js"
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

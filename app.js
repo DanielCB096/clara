@@ -103,6 +103,9 @@ import {
   asegurarSesionNube,
   descargarDocumentoNube,
   guardarDocumentoNube,
+  solicitarRecuperacionNube,
+  restablecerPasswordNube,
+  parsearHashAutenticacion,
 } from './cloud.js';
 
 // ============================================================================
@@ -132,6 +135,8 @@ let nubePendienteSync = false;
 let nubeAutoPausado = false;
 let nubeIniciada = false;
 let aplicandoNube = false;
+let cuentaVista = 'login'; // 'login' | 'recuperar' dentro del diálogo de cuenta
+let recuperacionTokens = null; // { accessToken, refreshToken } del enlace de recuperación
 
 function cargar() {
   const resultado = cargarDe(localStorage);
@@ -268,6 +273,7 @@ function actualizarUiNube() {
   if (!nubeConfig) {
     mostrar('#cuenta-noconfig', true);
     mostrar('#cuenta-login', false);
+    mostrar('#cuenta-recuperar', false);
     mostrar('#cuenta-sesion', false);
     mostrar('#cuenta-decision', false);
     return;
@@ -275,10 +281,12 @@ function actualizarUiNube() {
   mostrar('#cuenta-noconfig', false);
   if (nubeSesion && nubeDecision === 'adoptar') {
     mostrar('#cuenta-login', false);
+    mostrar('#cuenta-recuperar', false);
     mostrar('#cuenta-sesion', false);
     mostrar('#cuenta-decision', true);
   } else if (nubeSesion) {
     mostrar('#cuenta-login', false);
+    mostrar('#cuenta-recuperar', false);
     mostrar('#cuenta-decision', false);
     mostrar('#cuenta-sesion', true);
     const usuario = $('#cuenta-usuario');
@@ -287,8 +295,14 @@ function actualizarUiNube() {
     if (estado) estado.textContent = textoEstadoNube();
     const btn = $('#cuenta-sync');
     if (btn) btn.disabled = nubeSincronizando;
+  } else if (cuentaVista === 'recuperar') {
+    mostrar('#cuenta-login', false);
+    mostrar('#cuenta-recuperar', true);
+    mostrar('#cuenta-sesion', false);
+    mostrar('#cuenta-decision', false);
   } else {
     mostrar('#cuenta-login', true);
+    mostrar('#cuenta-recuperar', false);
     mostrar('#cuenta-sesion', false);
     mostrar('#cuenta-decision', false);
   }
@@ -550,12 +564,69 @@ async function iniciarNube() {
 function abrirDialogCuenta() {
   const error = $('#cuenta-error');
   if (error) error.textContent = '';
+  cuentaVista = 'login';
+  const recError = $('#recuperar-error');
+  if (recError) recError.textContent = '';
+  const recMsg = $('#recuperar-msg');
+  if (recMsg) { recMsg.textContent = ''; recMsg.classList.add('hidden'); }
   actualizarUiNube();
   $('#cuenta-dialog').classList.remove('hidden');
 }
 
 function cerrarDialogCuenta() {
+  cuentaVista = 'login';
   $('#cuenta-dialog').classList.add('hidden');
+}
+
+function mostrarRecuperacionCuenta() {
+  if (!nubeConfig) return;
+  cuentaVista = 'recuperar';
+  const email = ($('#cuenta-email')?.value || '').trim();
+  const recEmail = $('#recuperar-email');
+  if (recEmail) recEmail.value = email;
+  const errorEl = $('#recuperar-error');
+  if (errorEl) errorEl.textContent = '';
+  const msgEl = $('#recuperar-msg');
+  if (msgEl) { msgEl.textContent = ''; msgEl.classList.add('hidden'); }
+  const btn = $('#recuperar-enviar');
+  if (btn) { btn.disabled = false; btn.textContent = 'Enviar enlace'; }
+  actualizarUiNube();
+  if (recEmail) setTimeout(() => recEmail.focus(), 0);
+}
+
+function volverALoginCuenta() {
+  cuentaVista = 'login';
+  actualizarUiNube();
+}
+
+async function manejarRecuperacionNube(e) {
+  e.preventDefault();
+  if (!nubeConfig) return;
+  const email = $('#recuperar-email').value.trim();
+  const errorEl = $('#recuperar-error');
+  const msgEl = $('#recuperar-msg');
+  const btn = $('#recuperar-enviar');
+  if (errorEl) errorEl.textContent = '';
+  if (msgEl) { msgEl.textContent = ''; msgEl.classList.add('hidden'); }
+
+  if (!email) {
+    if (errorEl) errorEl.textContent = 'Escribe tu correo.';
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+  try {
+    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    await solicitarRecuperacionNube(nubeConfig, email, { redirectTo });
+    if (msgEl) {
+      msgEl.textContent = 'Si el correo está registrado, te enviamos un enlace para restablecer tu contraseña. Revisa tu bandeja de entrada y la carpeta de spam.';
+      msgEl.classList.remove('hidden');
+    }
+    showToast('Revisa tu correo para restablecer la contraseña');
+  } catch (err) {
+    if (errorEl) errorEl.textContent = err.message || 'No se pudo enviar el correo. Inténtalo de nuevo.';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Enviar enlace'; }
+  }
 }
 
 async function manejarLoginNube(e) {
@@ -577,6 +648,7 @@ async function manejarLoginNube(e) {
     nubeAutoPausado = false;
     nubeDecision = null;
     nubeRemotoPendiente = null;
+    cuentaVista = 'login';
     leerBaseNube();
     nubeSincronizando = false;
     $('#cuenta-password').value = '';
@@ -599,8 +671,114 @@ async function cerrarSesionNubeApp() {
   nubeDecision = null;
   nubeRemotoPendiente = null;
   nubeAutoPausado = false;
+  cuentaVista = 'login';
   actualizarUiNube();
   showToast('Sesión cerrada. Los datos de este dispositivo se conservan.');
+}
+
+// ---------------------------------------------------------------------------
+// Recuperación de contraseña (enlace del correo de Supabase Auth)
+// ---------------------------------------------------------------------------
+
+function limpiarHashUrl() {
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {
+    // si el navegador no lo permite, el hash queda pero no afecta
+  }
+}
+
+function mostrarErrorReset(msg) {
+  const errorEl = $('#reset-error');
+  const intro = $('#reset-intro');
+  const form = $('#reset-form');
+  if (intro) intro.textContent = 'No se pudo restablecer la contraseña';
+  if (errorEl) errorEl.textContent = msg;
+  if (form) form.classList.add('hidden');
+  $('#reset-dialog')?.classList.remove('hidden');
+}
+
+function cerrarDialogoReset() {
+  $('#reset-dialog')?.classList.add('hidden');
+  recuperacionTokens = null;
+  limpiarHashUrl();
+}
+
+async function comprobarEnlaceRecuperacion() {
+  const auth = parsearHashAutenticacion(window.location.hash);
+  if (!auth) return;
+  if (auth.type !== 'recovery' && !auth.error) return;
+
+  if (auth.error) {
+    mostrarErrorReset(auth.errorDescription || 'El enlace de recuperación expiró o no es válido. Solicita uno nuevo.');
+    limpiarHashUrl();
+    return;
+  }
+  if (!auth.accessToken) {
+    mostrarErrorReset('El enlace de recuperación no es válido. Solicita uno nuevo.');
+    limpiarHashUrl();
+    return;
+  }
+
+  recuperacionTokens = { accessToken: auth.accessToken, refreshToken: auth.refreshToken || '' };
+  if (!nubeConfig) nubeConfig = await cargarConfigNube();
+  if (!nubeConfig) {
+    mostrarErrorReset('La nube no está configurada en este dispositivo.');
+    limpiarHashUrl();
+    return;
+  }
+
+  const form = $('#reset-form');
+  const errorEl = $('#reset-error');
+  const intro = $('#reset-intro');
+  if (errorEl) errorEl.textContent = '';
+  if (intro) intro.textContent = 'Escribe tu nueva contraseña para Clara (mínimo 8 caracteres).';
+  if (form) form.classList.remove('hidden');
+  $('#reset-password').value = '';
+  $('#reset-password2').value = '';
+  const btn = $('#reset-guardar');
+  if (btn) { btn.disabled = false; btn.textContent = 'Guardar contraseña'; }
+  $('#reset-dialog').classList.remove('hidden');
+  setTimeout(() => $('#reset-password').focus(), 0);
+}
+
+async function manejarResetPassword(e) {
+  e.preventDefault();
+  const errorEl = $('#reset-error');
+  if (errorEl) errorEl.textContent = '';
+  const pass = $('#reset-password').value;
+  const pass2 = $('#reset-password2').value;
+
+  if (!recuperacionTokens || !recuperacionTokens.accessToken) {
+    if (errorEl) errorEl.textContent = 'El enlace de recuperación no es válido o expiró. Solicita uno nuevo.';
+    return;
+  }
+  if (pass.length < 8) {
+    if (errorEl) errorEl.textContent = 'La contraseña debe tener al menos 8 caracteres.';
+    return;
+  }
+  if (pass !== pass2) {
+    if (errorEl) errorEl.textContent = 'Las contraseñas no coinciden.';
+    return;
+  }
+
+  const btn = $('#reset-guardar');
+  if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+  try {
+    const cfg = nubeConfig || await cargarConfigNube();
+    if (!cfg) throw new Error('La nube no está configurada en este dispositivo.');
+    await restablecerPasswordNube(cfg, recuperacionTokens.accessToken, pass);
+    recuperacionTokens = null;
+    $('#reset-form').classList.add('hidden');
+    const intro = $('#reset-intro');
+    if (intro) intro.textContent = 'Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña.';
+    limpiarHashUrl();
+    showToast('Contraseña actualizada');
+  } catch (err) {
+    if (errorEl) errorEl.textContent = err.message || 'No se pudo cambiar la contraseña.';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Guardar contraseña'; }
+  }
 }
 
 // ============================================================================
@@ -2677,6 +2855,13 @@ function conectarEventos() {
     if (e.target.id === 'cuenta-dialog') cerrarDialogCuenta();
   });
 
+  // Recuperar contraseña (solicitud y enlace de correo)
+  $('#cuenta-olvide').addEventListener('click', () => mostrarRecuperacionCuenta());
+  $('#recuperar-volver').addEventListener('click', volverALoginCuenta);
+  $('#recuperar-form').addEventListener('submit', manejarRecuperacionNube);
+  $('#reset-form').addEventListener('submit', manejarResetPassword);
+  $('#reset-cerrar').addEventListener('click', cerrarDialogoReset);
+
   // Importar archivo: el manejador se conecta una sola vez en init()
   // para que funcione también durante la recuperación.
 
@@ -4027,3 +4212,5 @@ function mostrarAvisoActualizacion(registro) {
 
 init();
 registrarServiceWorker();
+window.addEventListener('hashchange', comprobarEnlaceRecuperacion);
+comprobarEnlaceRecuperacion();
