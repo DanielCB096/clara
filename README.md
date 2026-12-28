@@ -154,7 +154,7 @@ teléfono.
 - `offline.html`: respaldo si aún no hay caché.
 - `manifest.webmanifest`: instalación y metadatos PWA.
 - `cloud.js`: cliente mínimo de Supabase Auth + PostgREST para la nube opcional (sin SDK).
-- `cloud-config.json`: URL y clave pública (`anon`) del proyecto Supabase; vacío = modo local.
+- `cloud-config.json`: URL y clave pública (*publishable* o `anon`) del proyecto Supabase; vacío = modo local.
 - `supabase/schema.sql`: tablas, RLS y lista de miembros para la nube.
 - `tests/`: pruebas de la lógica, el almacenamiento, la recuperación, los respaldos, el cierre semanal, personas, fondos, reglas de egreso, CSV, la semilla, plan/salud/viaje, fusión en la nube y cliente de nube.
 - `semilla/plan-2027.json`: respaldo verificable con categorías, presupuestos, reglas, Fondo Japón, Plan 2027, checklist del viaje y pendientes.
@@ -169,17 +169,27 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Límites conocidos
 
-- Sin sincronización entre dispositivos; se usa exportar/importar.
+- La sincronización entre teléfonos es **opcional** y depende de un proyecto
+  Supabase configurado en `cloud-config.json`; sin él (o sin internet) se usa
+  exportar/importar como antes. No hay tiempo real: sincroniza al abrir, al
+  guardar, al enfocar la app y cada 25 s.
 - Sin cuentas bancarias ni conciliación automática.
 - Sin CFDI ni funciones fiscales.
-- Sin backend: no hay usuarios, roles ni recuperación remota.
+- La nube usa Supabase Auth sin recuperación de contraseña dentro de la app
+  (se restablece desde el panel de Supabase) y contraseñas únicas por persona.
 - En iPhone, el sistema puede borrar el almacenamiento de una PWA sin uso; el respaldo externo sigue siendo obligatorio.
-- Los datos no se sincronizan entre teléfonos: un solo dispositivo a la vez.
+- Los tokens de sesión viven en `localStorage`; la CSP y el escape de todo texto
+  reducen el riesgo de XSS, pero conviene usar el navegador sin extensiones
+  dudosas.
+- Si se edita el mismo registro a la vez en los dos teléfonos, se conservan
+  ambas versiones (una marcada como conflicto) para revisarlas a mano.
 
 ## Estado
 
-Versión **2.1.0** (edición pareja, esquema v3). Incluye lo de 2.0.0 más la
+Versión **2.1.1** (edición pareja, esquema v3). Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje) y la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
-`docs/nube-cuentas.md`). Producto independiente del catálogo SistemaMaestro; no
+`docs/nube-cuentas.md`). La 2.1.1 corrige la comparación de documentos para que
+el orden de llaves que devuelve Postgres/jsonb no provoque subidas ni
+duplicados de conflicto. Producto independiente del catálogo SistemaMaestro; no
 forma parte del núcleo de POSale ni de Centro Fit.

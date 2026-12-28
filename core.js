@@ -1130,6 +1130,28 @@ export function resumenViaje(viaje) {
 }
 
 /**
+ * Serializa un valor con las llaves de objeto ordenadas alfabéticamente.
+ * Postgres jsonb no conserva el orden de las llaves, así que dos documentos
+ * idénticos pueden llegar con distinto orden; esta forma canónica permite
+ * compararlos y usarlos como huella sin falsos cambios ni conflictos.
+ */
+export function jsonCanonico(valor) {
+  if (valor === null || typeof valor !== 'object') return JSON.stringify(valor === undefined ? null : valor);
+  if (Array.isArray(valor)) {
+    return '[' + valor.map((v) => jsonCanonico(v === undefined ? null : v)).join(',') + ']';
+  }
+  const llaves = Object.keys(valor).filter((k) => valor[k] !== undefined).sort();
+  return '{' + llaves.map((k) => JSON.stringify(k) + ':' + jsonCanonico(valor[k])).join(',') + '}';
+}
+
+/**
+ * Compara dos documentos (o registros) ignorando el orden de las llaves.
+ */
+export function documentosIguales(a, b) {
+  return jsonCanonico(a) === jsonCanonico(b);
+}
+
+/**
  * Fusiona dos documentos Clara (local y nube) para la sincronización:
  * - Si uno tiene `reemplazadoEn` más reciente, ese documento gana completo
  *   (un «reemplazar todo» intencional no resucita datos viejos).
@@ -1199,7 +1221,9 @@ export function fusionarDocumentos(local, remoto) {
     for (const item of [...(l[campo] || []), ...(r[campo] || [])]) {
       if (!item || !item.id) continue;
       const existente = mapa.get(item.id);
-      if (!existente || (item.actualizadoEn || '') > (existente.actualizadoEn || '')) {
+      const sItem = item.actualizadoEn || '';
+      const sExistente = existente ? (existente.actualizadoEn || '') : '';
+      if (!existente || sItem > sExistente || (sItem === sExistente && jsonCanonico(item) > jsonCanonico(existente))) {
         mapa.set(item.id, item);
       }
     }
@@ -1304,9 +1328,9 @@ export function fusionarDocumentos3(local, remoto, base = null) {
     ['categoriasEgresos', 'categoriaEgreso', false],
   ];
 
-  const igual = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const igual = (a, b) => documentosIguales(a === undefined ? null : a, b === undefined ? null : b);
   const sello = (x) => (x ? (x.actualizadoEn || x.creadoEn || '') : '');
-  const canon = (x) => JSON.stringify(x);
+  const canon = (x) => jsonCanonico(x);
   // Gana el sello más reciente; si empatan, el JSON canónico mayor.
   // Es determinista para que los dos teléfonos lleguen al mismo resultado.
   const ganador = (a, b) => {

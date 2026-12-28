@@ -53,6 +53,7 @@ import {
   crearItemViaje,
   resumenViaje,
   fusionarDocumentos3,
+  documentosIguales,
   // Categorías
   eliminarCategoria,
   // Importar/exportar
@@ -292,7 +293,7 @@ function programarSincronizacion() {
 }
 
 function aplicarDocumentoNube(fusion) {
-  if (JSON.stringify(datos) === JSON.stringify(fusion)) return false;
+  if (documentosIguales(datos, fusion)) return false;
   aplicandoNube = true;
   try {
     datos = fusion;
@@ -397,7 +398,7 @@ async function sincronizarNube(opciones = {}) {
     for (let intento = 0; intento < intentosMax; intento++) {
       const fusion = fusionarDocumentos3(datos, remoto.documento, nubeBase);
       const remotoNorm = migrar(remoto.documento);
-      if (JSON.stringify(fusion) === JSON.stringify(remotoNorm)) {
+      if (documentosIguales(fusion, remotoNorm)) {
         fusionFinal = fusion;
         selloFinal = remoto.actualizadoEn || '';
         guardarBaseNube(fusion, remoto.version, selloFinal);

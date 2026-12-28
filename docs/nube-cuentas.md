@@ -58,16 +58,18 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 ## Paso 3 — Copiar la configuración pública
 
 1. En Supabase: **Project Settings → API** (o **Data API**).
-2. Copia **Project URL** y la clave **anon / publishable**.
-   > La clave `anon` es pública por diseño: va en el navegador y RLS protege los
-   > datos. **Nunca** pongas aquí la clave `service_role` ni la contraseña de la
-   > base.
+2. Copia **Project URL** y la clave **publishable** (`sb_publishable_…`, en
+   *Project Settings → API Keys*) o la **anon** heredada (*Legacy API keys*).
+   Ambas funcionan en el campo `anonKey` de `cloud-config.json`.
+   > Esas claves son públicas por diseño: van en el navegador y RLS protege los
+   > datos. **Nunca** pongas aquí la clave `secret`/`service_role` ni la
+   > contraseña de la base.
 3. Edita [`cloud-config.json`](../cloud-config.json):
 
    ```json
    {
      "url": "https://TU-PROYECTO.supabase.co",
-     "anonKey": "TU-ANON-KEY-PUBLICA",
+     "anonKey": "sb_publishable_TU-CLAVE-PUBLICA",
      "docId": "pareja"
    }
    ```
@@ -101,13 +103,17 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 
 ## Primer uso con la semilla
 
-- Si partes de cero: en el teléfono 1, antes de iniciar sesión o ya con sesión,
-  importa `semilla/plan-2027.json` con **Reemplazar todo** (elige `1`). Luego
-  inicia sesión: la app sube ese documento a Supabase. El teléfono 2, al iniciar
-  sesión con su cuenta y estar “vacío”, adopta automáticamente lo que está en la
-  nube.
-- Si ambos ya tienen datos locales: al iniciar sesión se **fusionan** por
-  registro (no se pierde lo que cada uno haya capturado).
+- La nube de la pareja ya quedó cargada con `semilla/plan-2027.json` (Plan 2027,
+  presupuestos, reglas, Fondo Japón, checklist del viaje y pendientes), así que
+  en cada teléfono basta con: abrir la URL → elegir moneda y **Comenzar** →
+  Ajustes → **Cuenta y sincronización** → iniciar sesión → pulsar **Usar los
+  datos de la nube** cuando la app pregunte (el teléfono está vacío y la nube
+  tiene datos).
+- Si prefieres cargar la semilla desde cero en un teléfono: importa
+  `semilla/plan-2027.json` con **Reemplazar todo** (elige `1`) y luego inicia
+  sesión.
+- Si ambos ya tienen datos locales: al iniciar sesión se **fusionan** en tres
+  vías (no se pierde lo que cada uno haya capturado).
 - **Reemplazar todo** en un dispositivo con sesión queda marcado como
   `reemplazadoEn`; el otro dispositivo adopta el reemplazo en su siguiente
   sincronización (no resucita datos viejos). Úsalo con cuidado.
@@ -161,6 +167,10 @@ Diseño revisado con las IAs (ver `docs/consulta-ias-nube-2026-12-28.md`):
   - Presupuestos, configuración y plan: gana la marca de tiempo más reciente.
   - Reemplazo total (`reemplazadoEn`): solo ocurre si alguien usa «Importar →
     Reemplazar todo»; el documento con el reemplazo más reciente gana completo.
+  - Las comparaciones usan una forma canónica con las llaves ordenadas
+    (`jsonCanonico`), porque Postgres `jsonb` no conserva el orden de las
+    llaves; así dos documentos equivalentes no se tratan como distintos ni se
+    duplican copias de conflicto.
 - **Dispositivo nuevo:** si el local está vacío y la nube tiene datos, la app
   **no adopta nada sola**: muestra «Usar los datos de la nube» / «Ahora no» en
   Cuenta y sincronización.

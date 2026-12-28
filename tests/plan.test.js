@@ -13,6 +13,8 @@ import {
   resumenViaje,
   fusionarDocumentos,
   fusionarDocumentos3,
+  jsonCanonico,
+  documentosIguales,
   migrar,
   VERSION_ESQUEMA,
 } from '../core.js';
@@ -358,6 +360,68 @@ test('fusionarDocumentos3: sin base cae al merge de dos vías', () => {
   const m = fusionarDocumentos3(local, remoto, null);
   assert.equal(m.egresos.length, 2);
   assert.equal(m.egresos.find((e) => e.id === 'e1').monto, 1000);
+});
+
+function reordenarLlaves(valor) {
+  if (Array.isArray(valor)) return valor.map(reordenarLlaves);
+  if (valor && typeof valor === 'object') {
+    const out = {};
+    for (const k of Object.keys(valor).reverse()) out[k] = reordenarLlaves(valor[k]);
+    return out;
+  }
+  return valor;
+}
+
+test('jsonCanonico y documentosIguales ignoran el orden de las llaves', () => {
+  const a = { b: 1, a: { y: 2, x: [{ d: 4, c: 3 }] } };
+  const b = { a: { x: [{ c: 3, d: 4 }], y: 2 }, b: 1 };
+  assert.equal(jsonCanonico(a), jsonCanonico(b));
+  assert.equal(documentosIguales(a, b), true);
+  assert.equal(documentosIguales(a, { ...b, b: 2 }), false);
+});
+
+test('fusionarDocumentos3: llaves reordenadas por jsonb no cuentan como cambio ni conflicto', () => {
+  const base = crearDatosVacios();
+  base.egresos = [egreso('e1', 1000, '2027-01-05T10:00:00Z')];
+  const local = JSON.parse(JSON.stringify(base));
+  local.egresos[0].monto = 1500;
+  local.egresos[0].actualizadoEn = '2027-01-06T10:00:00Z';
+  // El mismo documento tal como vuelve de Postgres: llaves en otro orden.
+  const remoto = reordenarLlaves(JSON.parse(JSON.stringify(base)));
+  const m = fusionarDocumentos3(local, remoto, base);
+  assert.equal(m.egresos.length, 1);
+  assert.equal(m.egresos[0].monto, 1500);
+  assert.equal(m.egresos[0].conflicto, undefined);
+  assert.equal(documentosIguales(fusionarDocumentos3(remoto, local, base), m), true);
+});
+
+test('fusionarDocumentos3: el id de la copia de conflicto no depende del orden de llaves (sin duplicados al converger)', () => {
+  const base = crearDatosVacios();
+  base.egresos = [egreso('e1', 1000, '2027-01-05T10:00:00Z')];
+  const localA = JSON.parse(JSON.stringify(base));
+  localA.egresos[0].monto = 1500;
+  localA.egresos[0].actualizadoEn = '2027-01-06T10:00:00Z';
+  const localB = JSON.parse(JSON.stringify(base));
+  localB.egresos[0].monto = 1800;
+  localB.egresos[0].actualizadoEn = '2027-01-06T10:05:00Z';
+
+  // B recibe la edición de A tal como la devuelve jsonb (llaves reordenadas).
+  const docB = fusionarDocumentos3(localB, reordenarLlaves(localA), base);
+  // A recibe el documento fusionado que subió B.
+  const docA = fusionarDocumentos3(localA, docB, base);
+
+  const copiaB = docB.egresos.find((e) => e.conflicto);
+  const copiaA = docA.egresos.find((e) => e.conflicto);
+  assert.ok(copiaB && copiaA);
+  assert.equal(copiaA.id, copiaB.id);
+  assert.equal(docA.egresos.length, 2);
+  assert.equal(docB.egresos.length, 2);
+  assert.equal(documentosIguales(docA, docB), true);
+
+  // Al re-sincronizar con el resultado como base no se duplica la copia.
+  const otra = fusionarDocumentos3(docA, docB, docA);
+  assert.equal(otra.egresos.length, 2);
+  assert.equal(otra.egresos.filter((e) => e.conflicto).length, 1);
 });
 
 test('migrar v2 → v3: agrega plan, medidas, viaje y eliminados sin perder datos', () => {
