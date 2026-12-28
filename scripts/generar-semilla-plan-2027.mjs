@@ -135,7 +135,7 @@ datos.fondos.push(crearFondo({
   saldoInicial: 800000,        // $8,000 que ya están en la cuenta
   objetivo: 12300000,          // $123,000 de ahorro conjunto al viaje
   fechaObjetivo: '2028-05-15',
-  nota: 'Meta de ahorro conjunto (sin contar el respaldo de $50,000). Cada egreso en «Ahorro Japón» suma aquí.',
+  nota: 'Meta de ahorro conjunto. Cada egreso en «Ahorro Japón» suma aquí.',
 }, { id: 'fondo-japon', ahora: AHORA }));
 
 // ---------------------------------------------------------------------------
@@ -192,9 +192,9 @@ const pendientes = [
   ['pend-chequeo', 'Chequeo médico y análisis de sangre', '2027-01-15', 'Presión, glucosa, HbA1c, lípidos, hígado, riñón, TSH, ácido úrico.'],
   ['pend-auditoria', 'Corte de la auditoría de enero', '2027-02-07', 'Total por categoría, top 3 de fugas y presupuesto definitivo (despensa $1,750/sem; comer fuera ≤$800/mes).'],
   ['pend-compuerta-1', 'Compuerta 1: revisar ahorro ene-mar', '2027-03-31', 'Fondo ≥$24,000; depósitos ene-mar ≥$16,000; feb-mar ≥$6,000/mes. Decidir seguir o ajustar (sin comprar vuelos).'],
-  ['pend-dias', 'Fijar días del viaje (9-10 base; 12 si aplica)', '2027-09-30', '12 días solo si el promedio de ahorro abr-sep-2027 es ≥$8,000/mes y aceptan usar hasta ≈$21,000 del respaldo.'],
+  ['pend-dias', 'Fijar días del viaje (9-10 base; 12 si aplica)', '2027-09-30', '12 días solo si el promedio de ahorro abr-sep-2027 es ≥$8,000/mes.'],
   ['pend-vuelos', 'Comprar vuelos may-jun 2028 (después del 7-may)', '2027-10-15', 'Solo si tarifa ≤$34,000 pp y el fondo los cubre por completo. Evitar Golden Week (29 abr-7 may 2028).'],
-  ['pend-viaje', 'Fondo Japón completo y viaje', '2028-05-01', 'Meta ≈$123,000 de ahorro + brecha del respaldo (≈$8,500 para 9-10 días; hasta ≈$21,000 para 12).'],
+  ['pend-viaje', 'Fondo Japón completo y viaje', '2028-05-01', 'Meta ≈$123,000 de ahorro para el viaje (9-10 días; hasta 12 si se cumple la meta).'],
 ];
 
 for (const [id, titulo, fechaLimite, nota] of pendientes) {

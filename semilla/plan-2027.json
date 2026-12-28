@@ -12,7 +12,7 @@
   },
   "checksum": {
     "algoritmo": "SHA-256",
-    "valor": "f94ac335b41c2c5364f71c044624e17f62db91ca5ee3ec2d980d5214a02b1439"
+    "valor": "03b8b662677445acf65a313ac4ff48e443572d5c773a08be895b48176bb8c725"
   },
   "datos": {
     "version": 4,
@@ -225,7 +225,7 @@
         "titulo": "Fijar días del viaje (9-10 base; 12 si aplica)",
         "fechaLimite": "2027-09-30",
         "estado": "pendiente",
-        "nota": "12 días solo si el promedio de ahorro abr-sep-2027 es ≥$8,000/mes y aceptan usar hasta ≈$21,000 del respaldo.",
+        "nota": "12 días solo si el promedio de ahorro abr-sep-2027 es ≥$8,000/mes.",
         "creadoEn": "2026-12-28T18:00:00.000Z",
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       },
@@ -243,7 +243,7 @@
         "titulo": "Fondo Japón completo y viaje",
         "fechaLimite": "2028-05-01",
         "estado": "pendiente",
-        "nota": "Meta ≈$123,000 de ahorro + brecha del respaldo (≈$8,500 para 9-10 días; hasta ≈$21,000 para 12).",
+        "nota": "Meta ≈$123,000 de ahorro para el viaje (9-10 días; hasta 12 si se cumple la meta).",
         "creadoEn": "2026-12-28T18:00:00.000Z",
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       }
@@ -398,7 +398,7 @@
         "saldoInicial": 800000,
         "objetivo": 12300000,
         "fechaObjetivo": "2028-05-15",
-        "nota": "Meta de ahorro conjunto (sin contar el respaldo de $50,000). Cada egreso en «Ahorro Japón» suma aquí.",
+        "nota": "Meta de ahorro conjunto. Cada egreso en «Ahorro Japón» suma aquí.",
         "creadoEn": "2026-12-28T18:00:00.000Z",
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       }

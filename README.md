@@ -200,7 +200,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.2.1** (edición pareja, esquema v4), publicada en
+Versión **2.2.2** (edición pareja, esquema v4), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
@@ -213,5 +213,7 @@ agrega `fondoMovimientos[]` (migración automática v3 → v4) y suma abonos −
 retiros al saldo del fondo y al ahorro del mes del Plan 2027; la 2.2.1 muestra
 a la pareja como **Dani 🐥** y **Pris ❤️** en toda la interfaz (ids internos
 intactos) y actualiza los nombres visibles equivalentes en la semilla y en la
-nube. Producto independiente del catálogo SistemaMaestro; no forma parte del
-núcleo de POSale ni de Centro Fit.
+nube; la 2.2.2 quita de la app las menciones al respaldo personal de $50,000
+(nota del Fondo Japón y notas de los pendientes del viaje). Producto
+independiente del catálogo SistemaMaestro; no forma parte del núcleo de POSale
+ni de Centro Fit.

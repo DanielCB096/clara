@@ -96,6 +96,10 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
   assert.ok(d.pendientes.some((p) => p.fechaLimite === '2027-09-30'));
   assert.ok(d.pendientes.some((p) => p.fechaLimite === '2027-10-15'));
 
+  // La app no muestra el respaldo personal de $50,000 (ni en la nota del fondo ni en pendientes).
+  assert.equal(/respaldo/i.test(JSON.stringify(d)), false);
+  assert.equal(d.fondos[0].nota, 'Meta de ahorro conjunto. Cada egreso en «Ahorro Japón» suma aquí.');
+
   // El CSV de la semilla vacía es solo el encabezado.
   assert.equal(generarCSV(d), 'Fecha,Tipo,Categoría,Monto,Persona,Nota\r\n');
 
