@@ -12,10 +12,10 @@
   },
   "checksum": {
     "algoritmo": "SHA-256",
-    "valor": "a88588c158e1884ca3e72f22eff48a58aa1720643c5b190c147452a977b33173"
+    "valor": "b7e960cbffe368a21022fef6f87d32afeb8e35a90be7b636129a37d2b62323af"
   },
   "datos": {
-    "version": 4,
+    "version": 5,
     "configuracion": {
       "moneda": "MXN",
       "tema": "auto",
@@ -572,6 +572,7 @@
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       }
     ],
+    "cotizacionesVuelo": [],
     "eliminados": [],
     "presupuestosActualizadoEn": "",
     "reemplazadoEn": ""

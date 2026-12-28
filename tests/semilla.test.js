@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -25,11 +25,12 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
   assert.equal(r.verificado, true);
 
   const d = r.datos;
-  assert.equal(d.version, 4);
+  assert.equal(d.version, 5);
   assert.equal(validarDatosGuardados(d).valido, true);
   assert.equal(d.ingresos.length, 0);
   assert.equal(d.egresos.length, 0);
   assert.deepEqual(d.fondoMovimientos, []);
+  assert.deepEqual(d.cotizacionesVuelo, []);
 
   // Presupuestos: suman exactamente el ingreso conjunto del plan ($36,967).
   const total = Object.values(d.presupuestos).reduce((a, b) => a + b, 0);

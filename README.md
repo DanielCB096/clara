@@ -32,6 +32,16 @@ el teléfono o la computadora donde se usa.
     con resumen de peso/cintura actual y cambio desde el primer registro.
   - **Checklist del viaje:** lista marcable con progreso (18 elementos en la
     semilla); se pueden agregar y eliminar propios.
+  - **Vuelos de referencia y cotizaciones (v2.5.0):** debajo del Plan 2027 se
+    muestran las dos capturas de referencia (GDL ⇄ LAX Volaris $12,391 y
+    LAX ⇄ NRT ZIPAIR/Singapore $37,369; total **$49,760** para 2 pax). Toca una
+    imagen para verla en grande. Con **+ Nueva cotización** se guarda precio,
+    fecha, fechas de viaje, aerolínea, nota y una captura opcional (se comprime
+    y se guarda en el documento); cada cotización muestra si **bajó o subió**
+    contra la referencia de su ámbito (total o por tramo) y contra la
+    cotización anterior del mismo ámbito. Se guardan en `cotizacionesVuelo[]`
+    (esquema v5) y se sincronizan; las imágenes de referencia viven en
+    `vuelos/` y las cachea el Service Worker.
 - **Nombres visibles (v2.2.1):** la pareja aparece como **Dani 🐥** y
   **Pris ❤️** en selectores, captura rápida, resúmenes, salud, historial,
   CSV y en los nombres de categorías/reglas de la semilla. Los ids internos
@@ -212,7 +222,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.4.1** (edición pareja, esquema v4), publicada en
+Versión **2.5.0** (edición pareja, esquema v5), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
@@ -235,5 +245,7 @@ persona y nota) sin perder los movimientos ya generados; la 2.4.1 reasigna el
 presupuesto de $500 de «Mantenimiento coche» al nuevo fondo **Emergencias
 coche** (meta $10,000, $500/mes mediante una regla recurrente en la categoría
 «Emergencias coche») y las tarjetas de fondos sin fecha meta ya no muestran un
-“sugerido mensual” engañoso. Producto independiente del catálogo SistemaMaestro;
-no forma parte del núcleo de POSale ni de Centro Fit.
+“sugerido mensual” engañoso; la 2.5.0 agrega las capturas de vuelos de
+referencia dentro de Plan y las cotizaciones nuevas con comparación de precio,
+con `cotizacionesVuelo[]` en el esquema v5. Producto independiente del catálogo
+SistemaMaestro; no forma parte del núcleo de POSale ni de Centro Fit.

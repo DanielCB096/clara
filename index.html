@@ -490,6 +490,24 @@
       <!-- Plan 2027 -->
       <section id="plan-seccion" class="plan-seccion" aria-label="Plan 2027"></section>
 
+      <!-- Vuelos: capturas de referencia y cotizaciones para comparar -->
+      <section class="plan-bloque" aria-label="Vuelos de referencia">
+        <div class="section-header">
+          <h3>Vuelos de referencia</h3>
+          <button type="button" class="btn btn-primary btn-sm" id="add-vuelo-btn">+ Nueva cotización</button>
+        </div>
+        <p id="vuelos-referencia-nota" class="vuelos-nota"></p>
+        <div id="vuelos-referencia-list" class="vuelos-ref-grid"></div>
+        <div class="vuelos-cot-wrap">
+          <div class="vuelos-subheader">
+            <h4>Cotizaciones nuevas</h4>
+            <span id="vuelos-cot-count" class="vuelos-count"></span>
+          </div>
+          <div id="vuelos-cot-list" class="vuelos-cot-list"></div>
+          <p id="vuelos-cot-empty" class="vuelos-empty hidden"></p>
+        </div>
+      </section>
+
       <!-- Salud: peso y medidas -->
       <section class="plan-bloque" aria-label="Peso y medidas">
         <div class="section-header">
@@ -601,6 +619,71 @@
         <button class="btn btn-primary" id="pendientes-empty-add">Agregar uno</button>
       </div>
     </main>
+
+    <!-- ================================================================= -->
+    <!-- Diálogo de nueva cotización de vuelos                             -->
+    <!-- ================================================================= -->
+    <div id="vuelo-cot-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="vuelo-cot-title">
+      <div class="dialog-card dialog-card-wide">
+        <h3 id="vuelo-cot-title">Nueva cotización de vuelos</h3>
+        <form id="vuelo-cot-form">
+          <div class="form-group">
+            <label for="vuelo-ambito">¿Qué cotizaste?</label>
+            <select id="vuelo-ambito"></select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="vuelo-monto">Precio total (MXN)</label>
+              <input type="text" id="vuelo-monto" inputmode="decimal" placeholder="0.00" required autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="vuelo-fecha">Fecha de la cotización</label>
+              <input type="date" id="vuelo-fecha" required>
+            </div>
+          </div>
+          <p id="vuelo-comparacion" class="vuelo-comparacion" aria-live="polite"></p>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="vuelo-fecha-viaje">Fechas del viaje (opcional)</label>
+              <input type="text" id="vuelo-fecha-viaje" maxlength="60" placeholder="Ej: may-jun 2028">
+            </div>
+            <div class="form-group">
+              <label for="vuelo-aerolinea">Aerolínea(s) (opcional)</label>
+              <input type="text" id="vuelo-aerolinea" maxlength="60" placeholder="Ej: Volaris + ZIPAIR">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="vuelo-nota">Nota (opcional)</label>
+            <input type="text" id="vuelo-nota" maxlength="120" placeholder="Ej: incluye maletas, escala en LAX">
+          </div>
+          <div class="form-group">
+            <label for="vuelo-imagen">Captura de la cotización (opcional)</label>
+            <input type="file" id="vuelo-imagen" accept="image/*" class="vuelo-file">
+            <div id="vuelo-imagen-preview-wrap" class="vuelo-imagen-preview-wrap hidden">
+              <img id="vuelo-imagen-preview" alt="Vista previa de la captura" class="vuelo-imagen-preview">
+              <button type="button" class="btn btn-link btn-sm" id="vuelo-imagen-quitar">Quitar foto</button>
+            </div>
+            <p id="vuelo-imagen-info" class="vuelo-imagen-info"></p>
+          </div>
+          <p id="vuelo-cot-error" class="form-error" role="alert"></p>
+          <div class="dialog-actions">
+            <button type="submit" class="btn btn-primary">Guardar cotización</button>
+            <button type="button" class="btn btn-secondary" id="vuelo-cot-cancel">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- Visor de captura de vuelo                                         -->
+    <!-- ================================================================= -->
+    <div id="vuelo-img-dialog" class="dialog-overlay hidden vuelo-img-overlay" role="dialog" aria-modal="true" aria-labelledby="vuelo-img-caption">
+      <div class="vuelo-img-box">
+        <img id="vuelo-img-grande" alt="Captura de vuelo">
+        <p id="vuelo-img-caption" class="vuelo-img-caption"></p>
+        <button type="button" class="btn btn-secondary btn-sm" id="vuelo-img-close">Cerrar</button>
+      </div>
+    </div>
 
     <!-- ================================================================= -->
     <!-- Diálogo de confirmación                                           -->

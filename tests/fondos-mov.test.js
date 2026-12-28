@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
@@ -218,10 +218,10 @@ test('resumenPlan y totales del mes: abono con egreso vinculado y retiro con ing
 });
 
 // ---------------------------------------------------------------------------
-// Migración v3 → v4
+// Migración v3 → v5 (actual)
 // ---------------------------------------------------------------------------
 
-test('migrar v3 → v4: agrega fondoMovimientos sin perder datos y normaliza movimientos', () => {
+test('migrar v3 → v5: agrega fondoMovimientos y cotizacionesVuelo sin perder datos y normaliza movimientos', () => {
   const v3 = {
     version: 3,
     configuracion: { moneda: 'MXN', tema: 'auto', locale: 'es-MX' },
@@ -241,7 +241,7 @@ test('migrar v3 → v4: agrega fondoMovimientos sin perder datos y normaliza mov
 
   const m = migrar(v3);
   assert.equal(m.version, VERSION_ESQUEMA);
-  assert.equal(m.version, 4);
+  assert.equal(m.version, 5);
   assert.deepEqual(m.fondoMovimientos, []);
   assert.equal(m.fondos.length, 1);
   assert.equal(m.plan.id, 'plan-2027');
@@ -254,13 +254,13 @@ test('migrar v3 → v4: agrega fondoMovimientos sin perder datos y normaliza mov
     ],
   };
   const m2 = migrar(conMov);
-  assert.equal(m2.version, 4);
+  assert.equal(m2.version, 5);
   assert.equal(m2.fondoMovimientos.length, 1);
   assert.equal(m2.fondoMovimientos[0].persona, 'comun');
   assert.equal(m2.fondoMovimientos[0].tipo, 'retiro');
   // Idempotente
   const m3 = migrar(m2);
-  assert.equal(m3.version, 4);
+  assert.equal(m3.version, 5);
   assert.equal(documentosIguales(m2.fondoMovimientos, m3.fondoMovimientos), true);
 });
 

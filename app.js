@@ -58,6 +58,10 @@ import {
   fusionarDocumentos3,
   documentosIguales,
   esCopiaConflicto,
+  crearCotizacionVuelo,
+  analizarCotizacionesVuelo,
+  AMBITOS_VUELO,
+  VUELOS_REFERENCIA,
   // Categorías
   eliminarCategoria,
   // Importar/exportar
@@ -615,6 +619,7 @@ let editandoEgresoId = null;
 let editandoPendienteId = null;
 let editandoFondoId = null;
 let fondoMovActual = null; // { fondoId, tipo: 'abono' | 'retiro' } mientras el diálogo está abierto
+let imagenVueloActual = null; // data URL comprimida de la captura seleccionada para una cotización
 let editandoMedidaId = null;
 let opcionesMenuTarget = null; // { id, tipo }
 let quickTipo = 'egreso';
@@ -1257,6 +1262,7 @@ function renderizarPendientes() {
 
   // Nuevas secciones del Plan
   renderizarPlanSeccion(moneda);
+  renderizarVuelos();
   renderizarSalud();
   renderizarViaje();
 
@@ -2363,6 +2369,26 @@ function conectarEventos() {
   $('#medida-form').addEventListener('submit', manejarFormMedida);
   $('#viaje-form').addEventListener('submit', manejarNuevoViaje);
 
+  // Vuelos: referencia y cotizaciones
+  $('#add-vuelo-btn').addEventListener('click', abrirDialogCotizacionVuelo);
+  $('#vuelo-cot-cancel').addEventListener('click', cerrarDialogCotizacionVuelo);
+  $('#vuelo-cot-dialog').addEventListener('click', (e) => {
+    if (e.target.id === 'vuelo-cot-dialog') cerrarDialogCotizacionVuelo();
+  });
+  $('#vuelo-cot-form').addEventListener('submit', manejarFormCotizacionVuelo);
+  $('#vuelo-ambito').addEventListener('change', actualizarComparacionVuelo);
+  $('#vuelo-monto').addEventListener('input', actualizarComparacionVuelo);
+  $('#vuelo-imagen').addEventListener('change', manejarSeleccionImagenVuelo);
+  $('#vuelo-imagen-quitar').addEventListener('click', () => {
+    imagenVueloActual = null;
+    $('#vuelo-imagen').value = '';
+    actualizarPreviewImagenVuelo();
+  });
+  $('#vuelo-img-close').addEventListener('click', cerrarImagenVuelo);
+  $('#vuelo-img-dialog').addEventListener('click', (e) => {
+    if (e.target.id === 'vuelo-img-dialog') cerrarImagenVuelo();
+  });
+
   // Movimientos recurrentes: administrar
   $('#recurrentes-manage-btn').addEventListener('click', abrirDialogRecurrentes);
   $('#recurrentes-close').addEventListener('click', cerrarDialogRecurrentes);
@@ -2497,6 +2523,30 @@ function conectarEventos() {
     const viajeDelete = e.target.closest('[data-viaje-delete]');
     if (viajeDelete) {
       confirmarEliminarViaje(viajeDelete.dataset.viajeDelete);
+      return;
+    }
+
+    // Vuelos: ver captura de referencia / cotización y eliminar cotización
+    const vueloRef = e.target.closest('[data-vuelo-ref]');
+    if (vueloRef) {
+      const item = VUELOS_REFERENCIA.items.find((v) => v.id === vueloRef.dataset.vueloRef);
+      if (item) {
+        abrirImagenVuelo(item.imagenArchivo, `${item.titulo} · ${formatearMonto(item.monto, datos.configuracion.moneda)} (2 pax)`);
+      }
+      return;
+    }
+    const vueloCotImg = e.target.closest('[data-vuelo-cot-img]');
+    if (vueloCotImg) {
+      const cot = (datos.cotizacionesVuelo || []).find((c) => c.id === vueloCotImg.dataset.vueloCotImg);
+      if (cot && cot.imagen) {
+        const ambito = AMBITOS_VUELO.find((a) => a.id === cot.ambito) || AMBITOS_VUELO[0];
+        abrirImagenVuelo(cot.imagen, `${ambito.nombre} · ${formatearMonto(cot.monto, datos.configuracion.moneda)} · ${formatearFecha(cot.fecha)}`);
+      }
+      return;
+    }
+    const vueloCotDelete = e.target.closest('[data-vuelo-cot-delete]');
+    if (vueloCotDelete) {
+      confirmarEliminarCotizacionVuelo(vueloCotDelete.dataset.vueloCotDelete);
       return;
     }
 
@@ -2788,6 +2838,266 @@ function conectarImportacion() {
     }
     e.target.value = '';
   });
+}
+
+// ---------------------------------------------------------------------------
+// Vuelos: capturas de referencia y cotizaciones para comparar
+// ---------------------------------------------------------------------------
+
+function textoDiferenciaVuelo(diff, pct, moneda, etiqueta) {
+  if (diff === null || diff === undefined) return '';
+  if (diff === 0) return `Igual ${etiqueta}`;
+  const monto = formatearMonto(Math.abs(diff), moneda);
+  const porcentaje = (pct === null || pct === undefined)
+    ? ''
+    : ` (${diff > 0 ? '+' : '−'}${Math.abs(pct)}%)`;
+  return diff < 0
+    ? `▼ ${monto} menos ${etiqueta}${porcentaje}`
+    : `▲ ${monto} más ${etiqueta}${porcentaje}`;
+}
+
+function renderizarVuelos() {
+  const cont = $('#vuelos-referencia-list');
+  if (!cont) return;
+  const moneda = datos.configuracion.moneda;
+
+  const nota = $('#vuelos-referencia-nota');
+  if (nota) {
+    nota.textContent = `Capturas de referencia del ${formatearFecha(VUELOS_REFERENCIA.capturadoEn)} para 2 personas: total ${formatearMonto(VUELOS_REFERENCIA.total, moneda)}. Toca una imagen para verla en grande; sirven para comparar cuando recotices.`;
+  }
+
+  cont.innerHTML = VUELOS_REFERENCIA.items.map((it) => `
+    <button type="button" class="vuelo-ref-card" data-vuelo-ref="${escaparHTML(it.id)}" aria-label="Ver captura: ${escaparHTML(it.titulo)}">
+      <span class="vuelo-ref-thumb"><img src="${escaparHTML(it.imagenArchivo)}" alt="${escaparHTML(it.titulo)}" loading="lazy"></span>
+      <span class="vuelo-ref-info">
+        <strong>${escaparHTML(it.titulo)}</strong>
+        <span class="vuelo-ref-price">${formatearMonto(it.monto, moneda)}</span>
+        <span class="vuelo-ref-desc">${escaparHTML(it.descripcion)}</span>
+      </span>
+    </button>
+  `).join('') + `
+    <div class="vuelo-ref-total">
+      <span>Total de referencia (2 pax)</span>
+      <strong>${formatearMonto(VUELOS_REFERENCIA.total, moneda)}</strong>
+    </div>`;
+
+  const analizadas = analizarCotizacionesVuelo(datos.cotizacionesVuelo || []);
+  const lista = $('#vuelos-cot-list');
+  const vacio = $('#vuelos-cot-empty');
+  const count = $('#vuelos-cot-count');
+  if (!lista || !vacio) return;
+
+  if (analizadas.length === 0) {
+    lista.innerHTML = '';
+    vacio.textContent = 'Aún no hay cotizaciones nuevas. Cuando revises vuelos, pulsa «+ Nueva cotización», anota el precio y adjunta la captura para compararlo con la referencia.';
+    vacio.classList.remove('hidden');
+    if (count) count.textContent = '';
+    return;
+  }
+
+  vacio.classList.add('hidden');
+  if (count) count.textContent = `${analizadas.length} ${analizadas.length === 1 ? 'guardada' : 'guardadas'}`;
+
+  lista.innerHTML = [...analizadas].reverse().map((c) => {
+    const ambito = AMBITOS_VUELO.find((a) => a.id === c.ambito) || AMBITOS_VUELO[0];
+    const textoRef = textoDiferenciaVuelo(c.diffReferencia, c.porcentajeReferencia, moneda, 'que la referencia');
+    const textoPrev = c.diffAnterior === null
+      ? ''
+      : textoDiferenciaVuelo(c.diffAnterior, c.porcentajeAnterior, moneda, 'que la anterior');
+    const detalle = [c.aerolinea, c.nota].filter(Boolean).map((t) => escaparHTML(t)).join(' · ');
+    return `
+      <article class="vuelo-cot-card">
+        <div class="vuelo-cot-head">
+          <div class="vuelo-cot-main">
+            <span class="vuelo-cot-ambito">${escaparHTML(ambito.nombre)}</span>
+            <strong class="vuelo-cot-precio">${formatearMonto(c.monto, moneda)}</strong>
+            <span class="vuelo-cot-fecha">Cotizado ${formatearFecha(c.fecha)}${c.fechaViaje ? ` · Viaje: ${escaparHTML(c.fechaViaje)}` : ''}</span>
+          </div>
+          <button type="button" class="btn btn-link btn-sm" data-vuelo-cot-delete="${escaparHTML(c.id)}">Eliminar</button>
+        </div>
+        <div class="vuelo-cot-badges">
+          <span class="vuelo-delta ${c.direccionReferencia}">${escaparHTML(textoRef)}</span>
+          ${textoPrev ? `<span class="vuelo-delta prev ${c.direccionAnterior}">${escaparHTML(textoPrev)}</span>` : ''}
+        </div>
+        ${detalle ? `<p class="vuelo-cot-nota">${detalle}</p>` : ''}
+        ${c.imagen ? `<button type="button" class="vuelo-cot-thumb" data-vuelo-cot-img="${escaparHTML(c.id)}" aria-label="Ver captura de la cotización"><img src="${escaparHTML(c.imagen)}" alt="Captura de la cotización del ${escaparHTML(formatearFecha(c.fecha))}" loading="lazy"></button>` : ''}
+      </article>`;
+  }).join('');
+}
+
+function ambitoVueloSeleccionado() {
+  return AMBITOS_VUELO.find((a) => a.id === $('#vuelo-ambito').value) || AMBITOS_VUELO[0];
+}
+
+function actualizarComparacionVuelo() {
+  const el = $('#vuelo-comparacion');
+  if (!el) return;
+  const ref = ambitoVueloSeleccionado();
+  const moneda = datos.configuracion.moneda;
+  const monto = aCentavos($('#vuelo-monto').value);
+  if (!monto) {
+    el.className = 'vuelo-comparacion';
+    el.textContent = `Referencia: ${formatearMonto(ref.montoReferencia, moneda)}`;
+    return;
+  }
+  const diff = monto - ref.montoReferencia;
+  const pct = ref.montoReferencia > 0 ? Math.round((diff / ref.montoReferencia) * 1000) / 10 : 0;
+  const dir = diff < 0 ? 'baja' : diff > 0 ? 'sube' : 'igual';
+  el.className = `vuelo-comparacion ${dir}`;
+  el.textContent = diff === 0
+    ? `Igual que la referencia (${formatearMonto(ref.montoReferencia, moneda)})`
+    : `${textoDiferenciaVuelo(diff, pct, moneda, 'que la referencia')} · ref. ${formatearMonto(ref.montoReferencia, moneda)}`;
+}
+
+function actualizarPreviewImagenVuelo() {
+  const wrap = $('#vuelo-imagen-preview-wrap');
+  const img = $('#vuelo-imagen-preview');
+  const info = $('#vuelo-imagen-info');
+  if (!wrap || !img || !info) return;
+  if (imagenVueloActual) {
+    img.src = imagenVueloActual;
+    wrap.classList.remove('hidden');
+    const kb = Math.round((imagenVueloActual.length * 0.75) / 1024);
+    info.textContent = `Foto lista (~${kb} KB); se guarda comprimida en tu documento para verla sin conexión.`;
+  } else {
+    wrap.classList.add('hidden');
+    img.removeAttribute('src');
+    info.textContent = 'Si adjuntas una captura, se comprime y se guarda en tu documento para verla sin conexión.';
+  }
+}
+
+function comprimirImagen(file, maxLado = 1200, calidad = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('La imagen no es válida.'));
+      img.onload = () => {
+        const escala = Math.min(1, maxLado / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round((img.width || 1) * escala));
+        const h = Math.max(1, Math.round((img.height || 1) * escala));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', calidad));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function manejarSeleccionImagenVuelo(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const errorEl = $('#vuelo-cot-error');
+  if (errorEl) errorEl.textContent = '';
+  try {
+    imagenVueloActual = await comprimirImagen(file);
+    actualizarPreviewImagenVuelo();
+  } catch (err) {
+    imagenVueloActual = null;
+    e.target.value = '';
+    actualizarPreviewImagenVuelo();
+    if (errorEl) errorEl.textContent = err.message || 'No se pudo procesar la imagen.';
+  }
+}
+
+function abrirDialogCotizacionVuelo() {
+  const moneda = datos.configuracion.moneda;
+  const sel = $('#vuelo-ambito');
+  sel.innerHTML = AMBITOS_VUELO.map((a) =>
+    `<option value="${escaparHTML(a.id)}">${escaparHTML(a.nombre)} — ref. ${formatearMonto(a.montoReferencia, moneda)}</option>`
+  ).join('');
+  sel.value = 'total';
+  $('#vuelo-monto').value = '';
+  $('#vuelo-fecha').value = hoyLocal();
+  $('#vuelo-fecha').max = hoyLocal();
+  $('#vuelo-fecha-viaje').value = '';
+  $('#vuelo-aerolinea').value = '';
+  $('#vuelo-nota').value = '';
+  $('#vuelo-imagen').value = '';
+  $('#vuelo-cot-error').textContent = '';
+  imagenVueloActual = null;
+  actualizarPreviewImagenVuelo();
+  actualizarComparacionVuelo();
+  $('#vuelo-cot-dialog').classList.remove('hidden');
+  setTimeout(() => $('#vuelo-monto').focus(), 0);
+}
+
+function cerrarDialogCotizacionVuelo() {
+  $('#vuelo-cot-dialog').classList.add('hidden');
+  imagenVueloActual = null;
+  const input = $('#vuelo-imagen');
+  if (input) input.value = '';
+}
+
+function manejarFormCotizacionVuelo(e) {
+  e.preventDefault();
+  const errorEl = $('#vuelo-cot-error');
+  if (errorEl) errorEl.textContent = '';
+
+  const monto = aCentavos($('#vuelo-monto').value);
+  if (!monto) {
+    if (errorEl) errorEl.textContent = 'Ingresa un precio válido mayor a 0.';
+    $('#vuelo-monto').focus();
+    return;
+  }
+
+  try {
+    const cotizacion = crearCotizacionVuelo({
+      ambito: $('#vuelo-ambito').value,
+      monto,
+      fecha: $('#vuelo-fecha').value,
+      fechaViaje: $('#vuelo-fecha-viaje').value,
+      aerolinea: $('#vuelo-aerolinea').value,
+      nota: $('#vuelo-nota').value,
+      imagen: imagenVueloActual || '',
+    }, { hoy: hoyLocal() });
+    datos.cotizacionesVuelo = datos.cotizacionesVuelo || [];
+    datos.cotizacionesVuelo.push(cotizacion);
+  } catch (err) {
+    if (errorEl) errorEl.textContent = err.message;
+    return;
+  }
+
+  const guardado = guardar(datos);
+  cerrarDialogCotizacionVuelo();
+  renderizarVuelos();
+  showToast(guardado ? 'Cotización guardada' : 'No se pudo guardar. Exporta un respaldo ahora.');
+}
+
+function confirmarEliminarCotizacionVuelo(id) {
+  const cot = (datos.cotizacionesVuelo || []).find((c) => c.id === id);
+  if (!cot) return;
+  const moneda = datos.configuracion.moneda;
+  $('#confirm-title').textContent = '¿Eliminar la cotización?';
+  $('#confirm-message').textContent = `Se eliminará la cotización de ${formatearMonto(cot.monto, moneda)} del ${formatearFecha(cot.fecha)}${cot.imagen ? ' y su captura' : ''}.`;
+  $('#confirm-dialog').classList.remove('hidden');
+  window._confirmCallback = () => {
+    datos.cotizacionesVuelo = (datos.cotizacionesVuelo || []).filter((c) => c.id !== id);
+    registrarEliminado('cotizacionVuelo', id);
+    guardar(datos);
+    renderizarVuelos();
+    showToast('Cotización eliminada');
+  };
+}
+
+function abrirImagenVuelo(src, caption) {
+  if (!src) return;
+  $('#vuelo-img-grande').src = src;
+  $('#vuelo-img-caption').textContent = caption || '';
+  $('#vuelo-img-dialog').classList.remove('hidden');
+}
+
+function cerrarImagenVuelo() {
+  $('#vuelo-img-dialog').classList.add('hidden');
+  $('#vuelo-img-grande').removeAttribute('src');
 }
 
 // ============================================================================

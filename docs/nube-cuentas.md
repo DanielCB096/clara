@@ -13,15 +13,13 @@ viaje. La app se publica en **Netlify**; las cuentas y la sincronización usan
 - **App publicada:** <https://clara-pareja.netlify.app> (proyecto `clara-pareja`
   en Netlify, subido como archivos estáticos; el repo de GitHub se puede
   conectar después si quieres despliegue automático en cada push). Versión
-  actual **2.4.1** (esquema v4 con `fondoMovimientos[]` para abonos/retiros
-  de fondos vinculados a un egreso en la categoría del fondo o a un ingreso en
-  «Retiro de fondos»; nombres visibles Dani 🐥 y Pris ❤️; sin menciones al
-  respaldo personal de $50,000 en la app).
-- **Actualizar ambos teléfonos antes de usar Abonar/Retirar:** la app 2.1.x no
-  conoce `fondoMovimientos[]` y, al sincronizar, lo descartaría. En cada
-  teléfono abre Clara con internet, pulsa **Actualizar** cuando aparezca el
-  aviso (o recarga la página) y confirma que Fondos ya muestra «+ Abonar» y
-  «− Retirar» antes de capturar un movimiento directo.
+  actual **2.5.0** (esquema v5 con `fondoMovimientos[]` y
+  `cotizacionesVuelo[]` para las cotizaciones de vuelos con captura; nombres
+  visibles Dani 🐥 y Pris ❤️; sin menciones al respaldo personal de $50,000 en
+  la app). Las capturas de referencia están en `vuelos/` como archivos
+  estáticos (no ocupan espacio en el documento); las capturas nuevas se
+  comprimen y se guardan como data URL dentro de la cotización.
+- **Actualizar ambos teléfonos antes de usar Abonar/Retirar o guardar cotizaciones de vuelos:** una app anterior a la 2.2 no conoce `fondoMovimientos[]` y una anterior a la 2.5 no conoce `cotizacionesVuelo[]`; al sincronizar los descartaría. En cada teléfono abre Clara con internet, pulsa **Actualizar** cuando aparezca el aviso (o recarga la página) y confirma que Plan ya muestra **Vuelos de referencia** y Fondos «+ Abonar» / «− Retirar» antes de capturar datos nuevos.
 - **Supabase:** proyecto `clara` (`https://kvrvkhequpiznsokkihy.supabase.co`),
   esquema `supabase/schema.sql` aplicado, registro público desactivado, dos
   cuentas creadas y agregadas a `clara_miembros`.

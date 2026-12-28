@@ -65,6 +65,24 @@ categoría vinculada**.
   `core.js` con validaciones y pruebas; formulario `#regla-form` dentro del
   diálogo de recurrentes.
 
+## ✅ Hecho en v2.5.0 — Capturas de vuelos de referencia y comparador de cotizaciones
+
+- En **Plan**, debajo de la tarjeta del Plan 2027, nueva sección **Vuelos de
+  referencia**: muestra las dos capturas originales (GDL ⇄ LAX Volaris $12,391
+  y LAX ⇄ NRT ZIPAIR/Singapore $37,369; total $49,760 para 2 pax) como
+  archivos estáticos en `vuelos/` (cacheados por el Service Worker) con visor
+  al tocarlas.
+- **+ Nueva cotización**: ámbito (vuelos completos, GDL–LAX o LAX–NRT), precio,
+  fecha, fechas de viaje, aerolínea, nota y captura opcional (se comprime a
+  JPEG ≤1200 px y se guarda en `cotizacionesVuelo[]` como data URL).
+- Cada cotización calcula y muestra **contra la referencia de su ámbito** y
+  **contra la cotización anterior del mismo ámbito**: cuánto bajó/supió en
+  pesos y porcentaje, con insignia verde/roja; comparación en vivo en el
+  formulario antes de guardar. Colección `cotizacionesVuelo[]` en esquema v5,
+  con fusión 2/3 vías, tombstones `cotizacionVuelo`, respaldo y validación.
+- Pruebas en `tests/vuelos.test.js`. Recordatorio: actualizar ambos teléfonos
+  antes de guardar cotizaciones (versiones anteriores no conocen el campo).
+
 ## Otros pendientes técnicos
 
 - **Sincronización en tiempo real:** sincroniza al abrir, guardar, enfocar y

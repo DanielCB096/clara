@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
@@ -80,7 +80,7 @@ test('migrar v1 → v2: agrega persona, tipo de regla y fondos sin perder datos'
 
   const m = migrar(v1);
   assert.equal(m.version, VERSION_ESQUEMA);
-  assert.equal(m.version, 4);
+  assert.equal(m.version, 5);
   assert.equal(m.ingresos[0].persona, 'comun');
   assert.equal(m.egresos[0].persona, 'comun');
   assert.equal(m.egresos[0].monto, 500);
@@ -88,12 +88,13 @@ test('migrar v1 → v2: agrega persona, tipo de regla y fondos sin perder datos'
   assert.equal(m.reglasRecurrentes[0].persona, 'comun');
   assert.deepEqual(m.fondos, []);
   assert.deepEqual(m.fondoMovimientos, []);
+  assert.deepEqual(m.cotizacionesVuelo, []);
   assert.equal(m.presupuestos['cat-egr-otros'], 100000);
 
   // Idempotente y conserva persona ya asignada
   const conPersona = migrar(m);
   assert.equal(conPersona.ingresos[0].persona, 'comun');
-  assert.equal(conPersona.version, 4);
+  assert.equal(conPersona.version, 5);
 });
 
 test('migrar: respeta persona y tipo ya guardados', () => {

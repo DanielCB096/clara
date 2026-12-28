@@ -2147,3 +2147,252 @@ body {
 .plan-card code {
   word-break: break-word;
 }
+
+/* Vuelos: referencia y cotizaciones */
+.vuelos-nota {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+  margin: 0 0 var(--spacing-sm);
+}
+.vuelos-ref-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+}
+.vuelo-ref-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--spacing-sm);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.vuelo-ref-thumb {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.2));
+  background: #ffffff;
+}
+.vuelo-ref-thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.vuelo-ref-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vuelo-ref-info strong { font-size: var(--font-size-sm); line-height: 1.3; }
+.vuelo-ref-price {
+  font-weight: 700;
+  color: var(--color-primary);
+  font-size: var(--font-size-base);
+}
+.vuelo-ref-desc {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.35;
+}
+.vuelo-ref-total {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-light, rgba(46, 125, 50, 0.1));
+  font-size: var(--font-size-sm);
+}
+.vuelo-ref-total strong {
+  font-size: var(--font-size-base);
+  color: var(--color-primary);
+}
+.vuelos-cot-wrap {
+  margin-top: var(--spacing-md);
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+}
+.vuelos-subheader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+}
+.vuelos-subheader h4 {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+.vuelos-count {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.vuelos-cot-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+.vuelos-empty {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+  margin: 0;
+}
+.vuelo-cot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  border-radius: var(--radius-md);
+}
+.vuelo-cot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+}
+.vuelo-cot-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vuelo-cot-ambito {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.vuelo-cot-precio { font-size: 1.15rem; }
+.vuelo-cot-fecha {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.vuelo-cot-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vuelo-delta {
+  display: inline-block;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(128, 128, 128, 0.12);
+  color: var(--color-text-secondary);
+}
+.vuelo-delta.baja {
+  background: rgba(46, 125, 50, 0.15);
+  color: var(--color-income);
+}
+.vuelo-delta.sube {
+  background: rgba(198, 40, 40, 0.12);
+  color: var(--color-expense);
+}
+.vuelo-delta.igual {
+  background: rgba(128, 128, 128, 0.15);
+  color: var(--color-text-secondary);
+}
+.vuelo-delta.prev { border: 1px dashed currentColor; }
+.vuelo-cot-nota {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+  margin: 0;
+}
+.vuelo-cot-thumb {
+  display: block;
+  max-width: 240px;
+  padding: 0;
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #ffffff;
+  cursor: pointer;
+}
+.vuelo-cot-thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dialog-card .vuelo-comparacion {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin: 0 0 var(--spacing-sm);
+}
+.dialog-card .vuelo-comparacion.baja { color: var(--color-income); }
+.dialog-card .vuelo-comparacion.sube { color: var(--color-expense); }
+.dialog-card .vuelo-comparacion.igual { color: var(--color-text-secondary); }
+.vuelo-file {
+  width: 100%;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+.vuelo-imagen-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+  margin-top: var(--spacing-xs);
+}
+.vuelo-imagen-preview {
+  max-width: 180px;
+  max-height: 120px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  border-radius: var(--radius-md);
+}
+.dialog-card .vuelo-imagen-info {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  margin: 4px 0 0;
+}
+.vuelo-img-overlay {
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 450;
+  padding: var(--spacing-md);
+}
+.vuelo-img-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+  max-width: 96vw;
+  max-height: 92vh;
+}
+.vuelo-img-box img {
+  display: block;
+  max-width: 94vw;
+  max-height: 76vh;
+  width: auto;
+  height: auto;
+  background: #ffffff;
+  border-radius: var(--radius-md);
+}
+.dialog-card .vuelo-img-caption,
+.vuelo-img-caption {
+  color: #ffffff;
+  font-size: var(--font-size-sm);
+  text-align: center;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .vuelos-ref-grid { grid-template-columns: 1fr; }
+}

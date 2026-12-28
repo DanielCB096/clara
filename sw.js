@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'clara-shell-v21';
+﻿const CACHE_NAME = 'clara-shell-v22';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,6 +12,8 @@ const APP_SHELL = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './vuelos/gdl-lax-volaris-2pax.png',
+  './vuelos/lax-nrt-zipair-singapore-2pax.png',
 ];
 
 self.addEventListener('install', (event) => {

@@ -226,8 +226,9 @@ export function etiquetaPersona(persona) {
  * v3: plan 2027, medidas de salud, checklist de viaje, eliminados (tombstones)
  *     y marcas de reemplazo para la sincronización en la nube.
  * v4: movimientos directos de fondo (abonos y retiros) en `fondoMovimientos`.
+ * v5: cotizaciones de vuelos con captura opcional en `cotizacionesVuelo`.
  */
-export const VERSION_ESQUEMA = 4;
+export const VERSION_ESQUEMA = 5;
 
 /**
  * Crea la estructura inicial de datos vacíos.
@@ -248,6 +249,7 @@ export function crearDatosVacios(moneda = 'MXN') {
     plan: null,
     medidas: [],
     viaje: [],
+    cotizacionesVuelo: [],
     eliminados: [],
     presupuestosActualizadoEn: '',
     reemplazadoEn: '',
@@ -300,6 +302,7 @@ export function migrar(datos) {
       ...v,
       hecho: Boolean(v.hecho),
     })),
+    cotizacionesVuelo: (Array.isArray(datos.cotizacionesVuelo) ? datos.cotizacionesVuelo : []).map((c) => ({ ...c })),
     eliminados: Array.isArray(datos.eliminados) ? datos.eliminados.map((e) => ({ ...e })) : [],
     presupuestosActualizadoEn: datos.presupuestosActualizadoEn || '',
     reemplazadoEn: datos.reemplazadoEn || '',
@@ -1362,6 +1365,144 @@ export function resumenViaje(viaje) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Vuelos de referencia y cotizaciones (capturas para comparar precios)
+// ---------------------------------------------------------------------------
+
+/**
+ * Vuelos de referencia capturados el 28-dic-2026 (2 pasajeros, sep-oct 2027).
+ * Las imágenes viven como archivos estáticos en `vuelos/` (no ocupan espacio
+ * en el documento de la nube). importes en centavos.
+ */
+export const VUELOS_REFERENCIA = {
+  capturadoEn: '2026-12-28',
+  total: 4976000, // $12,391 + $37,369
+  items: [
+    {
+      id: 'ref-gdl-lax',
+      ambito: 'gdl-lax',
+      titulo: 'GDL ⇄ LAX · Volaris',
+      descripcion: '2 pasajeros · 18 sep–1 oct 2027 · directo',
+      monto: 1239100,
+      imagenArchivo: 'vuelos/gdl-lax-volaris-2pax.png',
+    },
+    {
+      id: 'ref-lax-nrt',
+      ambito: 'lax-nrt',
+      titulo: 'LAX ⇄ NRT · ZIPAIR / Singapore',
+      descripcion: '2 pasajeros · 19 sep–1 oct 2027 · directo',
+      monto: 3736900,
+      imagenArchivo: 'vuelos/lax-nrt-zipair-singapore-2pax.png',
+    },
+  ],
+};
+
+/**
+ * Ámbitos que se pueden cotizar y contra qué monto de referencia se comparan.
+ */
+export const AMBITOS_VUELO = [
+  { id: 'total', nombre: 'Vuelos completos (2 pax)', montoReferencia: 4976000 },
+  { id: 'gdl-lax', nombre: 'GDL ⇄ LAX · Volaris (2 pax)', montoReferencia: 1239100 },
+  { id: 'lax-nrt', nombre: 'LAX ⇄ NRT · ZIPAIR / Singapore (2 pax)', montoReferencia: 3736900 },
+];
+
+/**
+ * Crea una cotización de vuelo nueva para compararla contra la referencia y
+ * las cotizaciones anteriores del mismo ámbito. La imagen es opcional y, si
+ * viene, debe ser un data URL de imagen (la app la comprime antes de guardar).
+ */
+export function crearCotizacionVuelo(input, opciones = {}) {
+  const ahora = opciones.ahora || new Date();
+  const hoy = opciones.hoy || hoyLocal(ahora);
+  const ambito = input.ambito || 'total';
+  if (!AMBITOS_VUELO.some((a) => a.id === ambito)) {
+    throw new Error('El tipo de cotización no es válido.');
+  }
+
+  const monto = input.monto;
+  if (!monto || monto <= 0) throw new Error('El monto debe ser mayor a 0.');
+  if (!Number.isInteger(monto)) throw new Error('El monto no es válido.');
+  if (monto > MAX_CENTAVOS) throw new Error('El monto excede el máximo permitido.');
+
+  const fecha = input.fecha;
+  if (!FECHA_ISO.test(fecha || '')) throw new Error('La fecha es obligatoria.');
+  if (fecha > hoy) throw new Error('La fecha no puede estar en el futuro.');
+
+  let imagen = '';
+  if (input.imagen !== undefined && input.imagen !== null && input.imagen !== '') {
+    if (typeof input.imagen !== 'string' || !/^data:image\/(png|jpe?g|webp);base64,/i.test(input.imagen)) {
+      throw new Error('La imagen no es válida.');
+    }
+    imagen = input.imagen;
+  }
+
+  const ts = ahora.toISOString();
+  return {
+    id: opciones.id || createId(),
+    ambito,
+    monto,
+    fecha,
+    fechaViaje: String(input.fechaViaje || '').trim(),
+    aerolinea: String(input.aerolinea || '').trim(),
+    nota: String(input.nota || '').trim(),
+    imagen,
+    creadoEn: ts,
+    actualizadoEn: ts,
+  };
+}
+
+/**
+ * Analiza las cotizaciones ordenadas de más antigua a más reciente y calcula:
+ * - referenciaMonto, diffReferencia y porcentajeReferencia (contra el vuelo de
+ *   referencia del mismo ámbito),
+ * - anteriorId, anteriorMonto, diffAnterior y porcentajeAnterior (contra la
+ *   cotización anterior del mismo ámbito, si existe),
+ * - direccionReferencia / direccionAnterior: 'baja' | 'sube' | 'igual'
+ *   (un precio menor es 'baja': buena noticia; mayor es 'sube').
+ */
+export function analizarCotizacionesVuelo(cotizaciones) {
+  const refs = new Map(AMBITOS_VUELO.map((a) => [a.id, a.montoReferencia]));
+  const ordenadas = [...(cotizaciones || [])]
+    .filter((c) => c && typeof c.monto === 'number' && c.monto > 0)
+    .sort((a, b) => {
+      const porFecha = compararFechas(a.fecha || '', b.fecha || '');
+      if (porFecha !== 0) return porFecha;
+      return (a.creadoEn || '').localeCompare(b.creadoEn || '');
+    });
+
+  const ultimaPorAmbito = new Map();
+  return ordenadas.map((cot) => {
+    const ambito = refs.has(cot.ambito) ? cot.ambito : 'total';
+    const ref = refs.get(ambito);
+    const anterior = ultimaPorAmbito.get(ambito) || null;
+    const diffReferencia = cot.monto - ref;
+    const porcentajeReferencia = ref > 0
+      ? Math.round((diffReferencia / ref) * 1000) / 10
+      : null;
+    const diffAnterior = anterior ? cot.monto - anterior.monto : null;
+    const porcentajeAnterior = anterior && anterior.monto > 0
+      ? Math.round((diffAnterior / anterior.monto) * 1000) / 10
+      : null;
+    const direccion = (diff) => (diff === null ? null : diff < 0 ? 'baja' : diff > 0 ? 'sube' : 'igual');
+
+    const analizada = {
+      ...cot,
+      ambito,
+      referenciaMonto: ref,
+      diffReferencia,
+      porcentajeReferencia,
+      direccionReferencia: direccion(diffReferencia),
+      anteriorId: anterior ? anterior.id : null,
+      anteriorMonto: anterior ? anterior.monto : null,
+      diffAnterior,
+      porcentajeAnterior,
+      direccionAnterior: direccion(diffAnterior),
+    };
+    ultimaPorAmbito.set(ambito, cot);
+    return analizada;
+  });
+}
+
 /**
  * Serializa un valor con las llaves de objeto ordenadas alfabéticamente.
  * Postgres jsonb no conserva el orden de las llaves, así que dos documentos
@@ -1444,6 +1585,7 @@ export function fusionarDocumentos(local, remoto) {
     ['reglasRecurrentes', 'regla', true],
     ['fondos', 'fondo', true],
     ['fondoMovimientos', 'fondoMovimiento', true],
+    ['cotizacionesVuelo', 'cotizacionVuelo', true],
     ['medidas', 'medida', true],
     ['viaje', 'viaje', true],
     ['categoriasIngresos', 'categoriaIngreso', false],
@@ -1557,6 +1699,7 @@ export function fusionarDocumentos3(local, remoto, base = null) {
     ['reglasRecurrentes', 'regla', true],
     ['fondos', 'fondo', true],
     ['fondoMovimientos', 'fondoMovimiento', true],
+    ['cotizacionesVuelo', 'cotizacionVuelo', true],
     ['medidas', 'medida', true],
     ['viaje', 'viaje', true],
     ['categoriasIngresos', 'categoriaIngreso', false],
@@ -1804,6 +1947,31 @@ function validarMovimientoFondo(m) {
 }
 
 /**
+ * Valida la forma de una cotización de vuelo. Devuelve mensaje de error o null.
+ */
+function validarCotizacionVuelo(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) {
+    return 'Una cotización de vuelo no tiene una estructura válida.';
+  }
+  if (!AMBITOS_VUELO.some((a) => a.id === c.ambito)) {
+    return 'Una cotización de vuelo tiene un tipo inválido.';
+  }
+  if (typeof c.monto !== 'number' || c.monto <= 0 || !Number.isInteger(c.monto)) {
+    return 'Una cotización de vuelo tiene un monto inválido.';
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.fecha || '')) {
+    return 'Una cotización de vuelo tiene una fecha inválida.';
+  }
+  if (c.imagen !== undefined && c.imagen !== null && typeof c.imagen !== 'string') {
+    return 'La imagen de una cotización de vuelo no es válida.';
+  }
+  if (c.imagen && !/^data:image\/(png|jpe?g|webp);base64,/i.test(c.imagen)) {
+    return 'La imagen de una cotización de vuelo no es válida.';
+  }
+  return null;
+}
+
+/**
  * Valida un archivo de respaldo importado.
  * Retorna { valido: true, datos, sobre, legado } o { valido: false, error }.
  */
@@ -1818,7 +1986,7 @@ export function validarRespaldo(content) {
   }
 
   // Validar arrays
-  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes', 'fondos', 'fondoMovimientos', 'medidas', 'viaje', 'eliminados'];
+  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes', 'fondos', 'fondoMovimientos', 'cotizacionesVuelo', 'medidas', 'viaje', 'eliminados'];
   for (const campo of camposArray) {
     if (datos[campo] !== undefined && !Array.isArray(datos[campo])) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
@@ -1844,6 +2012,12 @@ export function validarRespaldo(content) {
   // Validar movimientos directos de fondos (abonos/retiros), si vienen
   for (const mov of datos.fondoMovimientos || []) {
     const error = validarMovimientoFondo(mov);
+    if (error) return { valido: false, error };
+  }
+
+  // Validar cotizaciones de vuelos, si vienen
+  for (const cot of datos.cotizacionesVuelo || []) {
+    const error = validarCotizacionVuelo(cot);
     if (error) return { valido: false, error };
   }
 
@@ -1971,6 +2145,7 @@ export function fusionarDatos(actuales, importados) {
   const reglasActuales = idSet(actuales.reglasRecurrentes || []);
   const fondosActuales = idSet(actuales.fondos || []);
   const fondoMovimientosActuales = idSet(actuales.fondoMovimientos || []);
+  const cotizacionesVueloActuales = idSet(actuales.cotizacionesVuelo || []);
   const categoriasIngresosActuales = idSet(actuales.categoriasIngresos || []);
   const categoriasEgresosActuales = idSet(actuales.categoriasEgresos || []);
 
@@ -2008,6 +2183,7 @@ export function fusionarDatos(actuales, importados) {
   const nuevasReglas = fusionarMapa(reglasActuales, importados.reglasRecurrentes || []);
   const nuevosFondos = fusionarMapa(fondosActuales, importados.fondos || []);
   const nuevosFondoMovimientos = fusionarMapa(fondoMovimientosActuales, importados.fondoMovimientos || []);
+  const nuevasCotizacionesVuelo = fusionarMapa(cotizacionesVueloActuales, importados.cotizacionesVuelo || []);
   const nuevasMedidas = fusionarMapa(idSet(actuales.medidas || []), importados.medidas || []);
   const nuevoViaje = fusionarMapa(idSet(actuales.viaje || []), importados.viaje || []);
   const nuevasCatsIngresos = fusionarMapa(categoriasIngresosActuales, importados.categoriasIngresos || []);
@@ -2028,6 +2204,7 @@ export function fusionarDatos(actuales, importados) {
     reglasRecurrentes: nuevasReglas,
     fondos: nuevosFondos,
     fondoMovimientos: nuevosFondoMovimientos,
+    cotizacionesVuelo: nuevasCotizacionesVuelo,
     medidas: nuevasMedidas,
     viaje: nuevoViaje,
     plan,
@@ -2147,8 +2324,9 @@ export function validarDatosGuardados(datos) {
     }
   }
   // Campos de versiones anteriores (fondos, movimientos de fondos, plan,
-  // medidas, viaje, eliminados) pueden faltar; migrar() los completa.
-  for (const campo of ['fondos', 'fondoMovimientos', 'medidas', 'viaje', 'eliminados']) {
+  // medidas, viaje, cotizaciones de vuelo, eliminados) pueden faltar; migrar()
+  // los completa.
+  for (const campo of ['fondos', 'fondoMovimientos', 'cotizacionesVuelo', 'medidas', 'viaje', 'eliminados']) {
     if (datos[campo] !== undefined && !Array.isArray(datos[campo])) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
     }
@@ -2169,6 +2347,10 @@ export function validarDatosGuardados(datos) {
   }
   for (const mov of datos.fondoMovimientos || []) {
     const error = validarMovimientoFondo(mov);
+    if (error) return { valido: false, error };
+  }
+  for (const cot of datos.cotizacionesVuelo || []) {
+    const error = validarCotizacionVuelo(cot);
     if (error) return { valido: false, error };
   }
 
