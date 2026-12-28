@@ -11,6 +11,7 @@ import {
   crearIngreso,
   crearEgreso,
   crearReglaRecurrente,
+  actualizarReglaRecurrente,
   crearFondo,
   calcularFondos,
   mesesHasta,
@@ -138,6 +139,91 @@ test('crearReglaRecurrente: tipo egreso y persona', () => {
     () => crearReglaRecurrente({ monto: 1, categoriaId: 'x', fechaInicio: HOY, frecuencia: 'mensual', tipo: 'otro' }),
     /tipo/i
   );
+});
+
+test('actualizarReglaRecurrente: edita monto, categoría, frecuencia, persona y nota conservando el estado', () => {
+  const regla = crearReglaRecurrente(
+    { monto: 1120000, categoriaId: 'cat-egr-hogar', nota: 'Renta', frecuencia: 'mensual', fechaInicio: '2027-01-01', tipo: 'egreso', persona: 'comun' },
+    { id: 'r-renta', ahora: AHORA }
+  );
+  regla.omitidas = ['2027-02-01'];
+  regla.activa = false;
+  const nuevaFecha = new Date(2027, 5, 1, 12, 0, 0);
+
+  const editada = actualizarReglaRecurrente(regla, {
+    monto: 1200000,
+    categoriaId: 'cat-egr-otra',
+    frecuencia: 'quincenal',
+    persona: 'ella',
+    nota: '  Renta 2028  ',
+  }, { ahora: nuevaFecha });
+
+  assert.equal(editada.id, 'r-renta');
+  assert.equal(editada.tipo, 'egreso');
+  assert.equal(editada.monto, 1200000);
+  assert.equal(editada.categoriaId, 'cat-egr-otra');
+  assert.equal(editada.frecuencia, 'quincenal');
+  assert.equal(editada.persona, 'ella');
+  assert.equal(editada.nota, 'Renta 2028');
+  assert.equal(editada.fechaInicio, '2027-01-01');
+  assert.equal(editada.activa, false);
+  assert.deepEqual(editada.omitidas, ['2027-02-01']);
+  assert.equal(editada.creadoEn, regla.creadoEn);
+  assert.equal(editada.actualizadoEn, nuevaFecha.toISOString());
+
+  // No muta la regla original y acepta cambios parciales.
+  assert.equal(regla.monto, 1120000);
+  assert.equal(regla.nota, 'Renta');
+  const soloMonto = actualizarReglaRecurrente(editada, { monto: 900000 }, { ahora: nuevaFecha });
+  assert.equal(soloMonto.monto, 900000);
+  assert.equal(soloMonto.nota, 'Renta 2028');
+
+  // Validaciones.
+  assert.throws(() => actualizarReglaRecurrente(regla, { monto: 0 }), /monto/i);
+  assert.throws(() => actualizarReglaRecurrente(regla, { monto: 1.5 }), /monto/i);
+  assert.throws(() => actualizarReglaRecurrente(regla, { monto: 999999999999 }), /máximo/i);
+  assert.throws(() => actualizarReglaRecurrente(regla, { categoriaId: '' }), /categoría/i);
+  assert.throws(() => actualizarReglaRecurrente(regla, { frecuencia: 'diaria' }), /frecuencia/i);
+  assert.throws(() => actualizarReglaRecurrente(regla, { persona: 'otro' }), /persona/i);
+  assert.throws(() => actualizarReglaRecurrente(regla, { tipo: 'otro' }), /tipo/i);
+  assert.throws(() => actualizarReglaRecurrente(regla, { fechaInicio: '' }), /fecha de inicio/i);
+  assert.throws(() => actualizarReglaRecurrente(null, { monto: 1 }), /regla/i);
+});
+
+test('generarRecurrentesPendientes: tras editar la regla, los movimientos nuevos usan el monto nuevo y los ya generados se conservan', () => {
+  const datos = crearDatosVacios();
+  datos.reglasRecurrentes = [
+    crearReglaRecurrente(
+      { monto: 1120000, categoriaId: 'cat-egr-hogar', nota: 'Renta', frecuencia: 'mensual', fechaInicio: '2027-01-01', tipo: 'egreso', persona: 'comun' },
+      { id: 'r-renta', ahora: AHORA }
+    ),
+  ];
+
+  const enero = generarRecurrentesPendientes(datos, '2027-01-31');
+  assert.equal(enero.generados, 1);
+  assert.equal(enero.datos.egresos[0].monto, 1120000);
+
+  // La renta sube a partir de febrero.
+  const reglaEditada = actualizarReglaRecurrente(
+    enero.datos.reglasRecurrentes[0],
+    { monto: 1200000, nota: 'Renta aumentó' },
+    { ahora: new Date(2027, 1, 1, 12, 0, 0) }
+  );
+  const datosFebrero = { ...enero.datos, reglasRecurrentes: [reglaEditada] };
+  const febrero = generarRecurrentesPendientes(datosFebrero, '2027-02-28');
+  assert.equal(febrero.generados, 1);
+
+  const movEnero = febrero.datos.egresos.find((e) => e.fecha === '2027-01-01');
+  const movFebrero = febrero.datos.egresos.find((e) => e.fecha === '2027-02-01');
+  assert.equal(movEnero.monto, 1120000); // el ya registrado no se modifica
+  assert.equal(movEnero.nota, 'Renta (recurrente)');
+  assert.equal(movFebrero.monto, 1200000);
+  assert.equal(movFebrero.nota, 'Renta aumentó (recurrente)');
+  assert.equal(movFebrero.reglaId, 'r-renta');
+
+  // Idempotente tras la edición.
+  const otraVez = generarRecurrentesPendientes(febrero.datos, '2027-02-28');
+  assert.equal(otraVez.generados, 0);
 });
 
 test('generarRecurrentesPendientes: genera egresos recurrentes e ingresos a la vez', () => {

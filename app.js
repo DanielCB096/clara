@@ -29,6 +29,7 @@ import {
   crearEgreso,
   crearPendiente,
   crearReglaRecurrente,
+  actualizarReglaRecurrente,
   // Filtros
   filtrarIngresos,
   filtrarEgresos,
@@ -2107,20 +2108,97 @@ function renderizarListaReglas() {
           <span class="regla-estado">${r.activa ? 'Activa' : 'Pausada'}</span>
         </div>
         <div class="regla-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-regla-toggle="${r.id}">${r.activa ? 'Pausar' : 'Activar'}</button>
-          <button type="button" class="btn btn-link" data-regla-delete="${r.id}">Eliminar</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-regla-edit="${escaparHTML(r.id)}">Editar</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-regla-toggle="${escaparHTML(r.id)}">${r.activa ? 'Pausar' : 'Activar'}</button>
+          <button type="button" class="btn btn-link" data-regla-delete="${escaparHTML(r.id)}">Eliminar</button>
         </div>
       </div>
     `;
   }).join('');
 }
 
+function cerrarFormRegla() {
+  const form = $('#regla-form');
+  if (form) form.classList.add('hidden');
+  const id = $('#regla-id');
+  if (id) id.value = '';
+  ['#regla-monto-error', '#regla-error'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.textContent = '';
+  });
+}
+
+function abrirFormRegla(id) {
+  const regla = (datos.reglasRecurrentes || []).find((r) => r.id === id);
+  if (!regla) return;
+  const esEgreso = regla.tipo === 'egreso';
+  const cats = esEgreso ? datos.categoriasEgresos : datos.categoriasIngresos;
+  const select = $('#regla-categoria');
+  select.innerHTML = cats.map((c) =>
+    `<option value="${escaparHTML(c.id)}">${escaparHTML(c.nombre)}</option>`
+  ).join('');
+
+  $('#regla-id').value = regla.id;
+  $('#regla-form-tipo').textContent = esEgreso ? 'Egreso recurrente' : 'Ingreso recurrente';
+  $('#regla-monto').value = (regla.monto / 100).toString();
+  $('#regla-frecuencia').value = regla.frecuencia;
+  select.value = cats.some((c) => c.id === regla.categoriaId) ? regla.categoriaId : (cats[0]?.id || '');
+  $('#regla-persona').value = normalizarPersona(regla.persona);
+  $('#regla-nota').value = regla.nota || '';
+  $('#regla-monto-error').textContent = '';
+  $('#regla-error').textContent = '';
+  $('#regla-form').classList.remove('hidden');
+  if ($('#regla-form').scrollIntoView) $('#regla-form').scrollIntoView({ block: 'nearest' });
+  $('#regla-monto').focus();
+  $('#regla-monto').select();
+}
+
+function manejarFormRegla(e) {
+  e.preventDefault();
+  const id = $('#regla-id').value;
+  const idx = (datos.reglasRecurrentes || []).findIndex((r) => r.id === id);
+  const montoError = $('#regla-monto-error');
+  const errorEl = $('#regla-error');
+  if (montoError) montoError.textContent = '';
+  if (errorEl) errorEl.textContent = '';
+  if (idx === -1) { cerrarFormRegla(); return; }
+
+  const monto = aCentavos($('#regla-monto').value);
+  if (!monto) {
+    if (montoError) montoError.textContent = 'Ingresa un monto válido mayor a 0.';
+    $('#regla-monto').focus();
+    return;
+  }
+
+  try {
+    datos.reglasRecurrentes[idx] = actualizarReglaRecurrente(datos.reglasRecurrentes[idx], {
+      monto,
+      categoriaId: $('#regla-categoria').value,
+      frecuencia: $('#regla-frecuencia').value,
+      persona: $('#regla-persona').value,
+      nota: $('#regla-nota').value.trim(),
+    });
+  } catch (err) {
+    if (errorEl) errorEl.textContent = err.message;
+    showToast(err.message);
+    return;
+  }
+
+  guardar(datos);
+  cerrarFormRegla();
+  renderizarListaReglas();
+  renderizar();
+  showToast('Regla actualizada: los próximos movimientos usarán los nuevos datos');
+}
+
 function abrirDialogRecurrentes() {
+  cerrarFormRegla();
   renderizarListaReglas();
   $('#recurrentes-dialog').classList.remove('hidden');
 }
 
 function cerrarDialogRecurrentes() {
+  cerrarFormRegla();
   $('#recurrentes-dialog').classList.add('hidden');
 }
 
@@ -2145,6 +2223,7 @@ function confirmarEliminarRegla(id) {
   window._confirmCallback = () => {
     datos.reglasRecurrentes = (datos.reglasRecurrentes || []).filter((r) => r.id !== id);
     registrarEliminado('regla', id);
+    if ($('#regla-id').value === id) cerrarFormRegla();
     guardar(datos);
     renderizarListaReglas();
     renderizar();
@@ -2291,6 +2370,11 @@ function conectarEventos() {
     if (e.target.id === 'recurrentes-dialog') cerrarDialogRecurrentes();
   });
   $('#recurrentes-list').addEventListener('click', (e) => {
+    const editar = e.target.closest('[data-regla-edit]');
+    if (editar) {
+      abrirFormRegla(editar.dataset.reglaEdit);
+      return;
+    }
     const toggle = e.target.closest('[data-regla-toggle]');
     if (toggle) {
       alternarRegla(toggle.dataset.reglaToggle);
@@ -2299,6 +2383,10 @@ function conectarEventos() {
     const eliminar = e.target.closest('[data-regla-delete]');
     if (eliminar) confirmarEliminarRegla(eliminar.dataset.reglaDelete);
   });
+
+  // Reglas recurrentes: formulario de edición
+  $('#regla-form').addEventListener('submit', manejarFormRegla);
+  $('#regla-cancel').addEventListener('click', cerrarFormRegla);
 
   // Botones cancelar en formularios
   $$('[data-cancel]').forEach((btn) => {

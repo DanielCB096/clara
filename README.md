@@ -36,6 +36,11 @@ el teléfono o la computadora donde se usa.
   **Pris ❤️** en selectores, captura rápida, resúmenes, salud, historial,
   CSV y en los nombres de categorías/reglas de la semilla. Los ids internos
   (`el`, `ella`) se conservan para no romper datos ni sincronización.
+- **Recurrentes editables (v2.4.0):** en Dashboard → **Movimientos recurrentes
+  → Administrar**, cada regla tiene **Editar** (monto, categoría, frecuencia,
+  persona y nota), además de pausar/activar y eliminar. Los cambios aplican a
+  los próximos movimientos que genere la regla; los ya registrados se
+  conservan (si el de este mes ya se generó, edítalo desde Ingresos o Egresos).
 - **Cuentas y datos compartidos (opcional):** Configuración → **Cuenta y
   sincronización**. Con un proyecto gratuito de Supabase, cada uno inicia
   sesión con su correo y los dos comparten el mismo documento (movimientos,
@@ -205,7 +210,7 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.3.0** (edición pareja, esquema v4), publicada en
+Versión **2.4.0** (edición pareja, esquema v4), publicada en
 <https://clara-pareja.netlify.app> con Supabase. Incluye lo de 2.0.0 más la
 pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje), la nube
 opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
@@ -222,6 +227,8 @@ nube; la 2.2.2 quita de la app las menciones al respaldo personal de $50,000
 (nota del Fondo Japón y notas de los pendientes del viaje); la 2.3.0 hace que
 cada abono se registre también como egreso en la categoría del fondo y cada
 retiro como ingreso en «Retiro de fondos», para que el movimiento se vea en
-Inicio y en el presupuesto sin contar dos veces en el fondo ni en el Plan.
-Producto independiente del catálogo SistemaMaestro; no forma parte del núcleo
-de POSale ni de Centro Fit.
+Inicio y en el presupuesto sin contar dos veces en el fondo ni en el Plan; la
+2.4.0 permite **editar las reglas recurrentes** (monto, categoría, frecuencia,
+persona y nota) sin perder los movimientos ya generados. Producto independiente
+del catálogo SistemaMaestro; no forma parte del núcleo de POSale ni de Centro
+Fit.

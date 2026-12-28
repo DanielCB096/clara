@@ -51,6 +51,20 @@ categoría vinculada**.
 - Desglose de egresos vinculados dentro del historial (hoy se administran en
   Egresos y solo se muestra su total).
 
+## ✅ Hecho en v2.4.0 — Reglas recurrentes editables (pedido 2026-12-28)
+
+- En **Dashboard → Movimientos recurrentes → Administrar**, cada regla tiene
+  **Editar** además de Pausar/Activar y Eliminar.
+- Se puede cambiar **monto, categoría, frecuencia, persona y nota** (el tipo
+  ingreso/egreso y la fecha de inicio se conservan).
+- Los cambios aplican a los **próximos movimientos** que genere la regla; los
+  ya registrados no se tocan (el de este mes, si ya se generó, se edita desde
+  Ingresos o Egresos). Se conservan `activa`, `omitidas`, `creadoEn` e `id`, y
+  se actualiza `actualizadoEn` para que el cambio se sincronice.
+- Función pura `actualizarReglaRecurrente(regla, cambios, opciones)` en
+  `core.js` con validaciones y pruebas; formulario `#regla-form` dentro del
+  diálogo de recurrentes.
+
 ## Otros pendientes técnicos
 
 - **Sincronización en tiempo real:** sincroniza al abrir, guardar, enfocar y

@@ -696,7 +696,52 @@
     <div id="recurrentes-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="recurrentes-title">
       <div class="dialog-card dialog-card-wide">
         <h3 id="recurrentes-title">Movimientos recurrentes</h3>
-        <p class="dialog-detail">Se registran solos al abrir la app. Puedes pausarlos o eliminarlos; los movimientos ya registrados se conservan.</p>
+        <p class="dialog-detail">Se registran solos al abrir la app. Puedes editarlos, pausarlos o eliminarlos; los movimientos ya registrados se conservan.</p>
+
+        <form id="regla-form" class="entry-form regla-form hidden" aria-label="Editar movimiento recurrente">
+          <input type="hidden" id="regla-id">
+          <p id="regla-form-tipo" class="dialog-detail regla-form-tipo"></p>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="regla-monto">Monto</label>
+              <input type="text" id="regla-monto" inputmode="decimal" placeholder="0.00" required autocomplete="off" aria-describedby="regla-monto-error">
+              <span class="form-error" id="regla-monto-error" role="alert"></span>
+            </div>
+            <div class="form-group">
+              <label for="regla-frecuencia">Frecuencia</label>
+              <select id="regla-frecuencia">
+                <option value="semanal">Semanal</option>
+                <option value="quincenal">Quincenal</option>
+                <option value="mensual">Mensual</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="regla-categoria">Categoría</label>
+              <select id="regla-categoria" required></select>
+            </div>
+            <div class="form-group">
+              <label for="regla-persona">¿Quién?</label>
+              <select id="regla-persona">
+                <option value="comun">Común</option>
+                <option value="el">Dani 🐥</option>
+                <option value="ella">Pris ❤️</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="regla-nota">Nota</label>
+            <input type="text" id="regla-nota" maxlength="120" placeholder="Ej: Renta casa">
+          </div>
+          <p id="regla-error" class="form-error" role="alert"></p>
+          <p class="regla-form-nota">Los cambios aplican a los próximos movimientos que se generen; los ya registrados no se modifican. Si quieres ajustar el de este mes, edítalo en Ingresos o Egresos.</p>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar cambios</button>
+            <button type="button" class="btn btn-secondary" id="regla-cancel">Cancelar</button>
+          </div>
+        </form>
+
         <div id="recurrentes-list" class="recurrentes-list"></div>
         <div class="dialog-actions">
           <button type="button" class="btn btn-primary" id="recurrentes-close">Cerrar</button>

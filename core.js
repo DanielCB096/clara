@@ -454,6 +454,57 @@ export function crearReglaRecurrente(input, opciones = {}) {
   };
 }
 
+/**
+ * Edita una regla recurrente (por ejemplo si el monto sube o baja).
+ * Devuelve una regla nueva con los cambios validados; conserva id, creadoEn,
+ * activa y omitidas. Los movimientos ya generados no se tocan: los próximos
+ * que genere la regla usarán los datos nuevos.
+ */
+export function actualizarReglaRecurrente(regla, cambios = {}, opciones = {}) {
+  if (!regla || typeof regla !== 'object') throw new Error('La regla no existe.');
+  const ahora = opciones.ahora || new Date();
+
+  const tipo = cambios.tipo !== undefined ? cambios.tipo : regla.tipo;
+  if (tipo !== 'ingreso' && tipo !== 'egreso') {
+    throw new Error('El tipo de regla debe ser ingreso o egreso.');
+  }
+
+  const monto = cambios.monto !== undefined ? cambios.monto : regla.monto;
+  if (!monto || monto <= 0) throw new Error('El monto debe ser mayor a 0.');
+  if (!Number.isInteger(monto)) throw new Error('El monto no es válido.');
+  if (monto > MAX_CENTAVOS) throw new Error('El monto excede el máximo permitido.');
+
+  const categoriaId = cambios.categoriaId !== undefined ? cambios.categoriaId : regla.categoriaId;
+  if (!categoriaId) throw new Error('La categoría es obligatoria.');
+
+  const fechaInicio = cambios.fechaInicio !== undefined ? cambios.fechaInicio : regla.fechaInicio;
+  if (!fechaInicio) throw new Error('La fecha de inicio es obligatoria.');
+
+  const frecuencia = cambios.frecuencia !== undefined ? cambios.frecuencia : regla.frecuencia;
+  if (!['semanal', 'quincenal', 'mensual'].includes(frecuencia)) {
+    throw new Error('La frecuencia debe ser semanal, quincenal o mensual.');
+  }
+
+  const persona = cambios.persona !== undefined ? cambios.persona : regla.persona;
+  if (persona !== undefined && !esPersonaValida(persona)) {
+    throw new Error('La persona no es válida.');
+  }
+
+  const nota = cambios.nota !== undefined ? String(cambios.nota || '').trim() : (regla.nota || '');
+
+  return {
+    ...regla,
+    tipo,
+    monto,
+    categoriaId,
+    nota,
+    frecuencia,
+    fechaInicio,
+    persona: normalizarPersona(persona),
+    actualizadoEn: ahora.toISOString(),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Filtros y búsqueda
 // ---------------------------------------------------------------------------
