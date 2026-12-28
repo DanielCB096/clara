@@ -220,8 +220,10 @@ export function etiquetaPersona(persona) {
  * Versión del esquema que entiende esta build. Si los datos guardados traen
  * una versión mayor, la app no debe abrirlos: los deja intactos y avisa.
  * v2: persona en movimientos y reglas, reglas de egreso y fondos de ahorro.
+ * v3: plan 2027, medidas de salud, checklist de viaje, eliminados (tombstones)
+ *     y marcas de reemplazo para la sincronización en la nube.
  */
-export const VERSION_ESQUEMA = 2;
+export const VERSION_ESQUEMA = 3;
 
 /**
  * Crea la estructura inicial de datos vacíos.
@@ -238,6 +240,12 @@ export function crearDatosVacios(moneda = 'MXN') {
     pendientes: [],
     reglasRecurrentes: [],
     fondos: [],
+    plan: null,
+    medidas: [],
+    viaje: [],
+    eliminados: [],
+    presupuestosActualizadoEn: '',
+    reemplazadoEn: '',
   };
 }
 
@@ -271,6 +279,20 @@ export function migrar(datos) {
       persona: normalizarPersona(r.persona),
     })),
     fondos: Array.isArray(datos.fondos) ? datos.fondos.map((f) => ({ ...f })) : [],
+    plan: datos.plan && typeof datos.plan === 'object' && !Array.isArray(datos.plan)
+      ? { ...datos.plan }
+      : null,
+    medidas: (Array.isArray(datos.medidas) ? datos.medidas : []).map((m) => ({
+      ...m,
+      persona: (m.persona === 'ella' ? 'ella' : 'el'),
+    })),
+    viaje: (Array.isArray(datos.viaje) ? datos.viaje : []).map((v) => ({
+      ...v,
+      hecho: Boolean(v.hecho),
+    })),
+    eliminados: Array.isArray(datos.eliminados) ? datos.eliminados.map((e) => ({ ...e })) : [],
+    presupuestosActualizadoEn: datos.presupuestosActualizadoEn || '',
+    reemplazadoEn: datos.reemplazadoEn || '',
   };
 
   // Asegurar moneda
@@ -946,6 +968,428 @@ export function generarCSV(datos) {
 }
 
 // ---------------------------------------------------------------------------
+// Plan 2027, salud (peso/medidas), checklist de viaje y fusión en la nube
+// ---------------------------------------------------------------------------
+
+export function crearPlan(input, opciones = {}) {
+  const ahora = opciones.ahora || new Date();
+  const nombre = (input.nombre || '').trim();
+  if (!nombre) throw new Error('El nombre del plan es obligatorio.');
+
+  const metas = (input.metas || []).map((m) => {
+    if (!m || !FECHA_ISO.test(m.desde || '') || !Number.isInteger(m.monto) || m.monto <= 0) {
+      throw new Error('Cada meta de ahorro necesita fecha «desde» y monto mayor a 0.');
+    }
+    return { desde: m.desde, monto: m.monto };
+  }).sort((a, b) => (a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : 0));
+  if (metas.length === 0) throw new Error('El plan necesita al menos una meta de ahorro.');
+
+  const ts = ahora.toISOString();
+  return {
+    id: opciones.id || 'plan-2027',
+    nombre,
+    fondoId: input.fondoId || null,
+    metas,
+    activo: input.activo !== false,
+    creadoEn: ts,
+    actualizadoEn: ts,
+  };
+}
+
+/**
+ * Monto de ahorro mensual que corresponde a un mes YYYY-MM según los tramos
+ * del plan (el último tramo cuya fecha «desde» ya empezó).
+ */
+export function metaAhorroDelMes(plan, mes) {
+  if (!plan || !Array.isArray(plan.metas) || !mes) return null;
+  let monto = null;
+  for (const meta of plan.metas) {
+    if ((meta.desde || '').slice(0, 7) <= mes) monto = meta.monto;
+  }
+  return monto;
+}
+
+/**
+ * Resumen del Plan 2027 para un mes: meta de ahorro del mes, ahorro real
+ * (egresos del mes en la categoría del fondo) y avance del fondo.
+ */
+export function resumenPlan(datos, mes, hoy = hoyLocal()) {
+  const plan = datos.plan;
+  if (!plan || plan.activo === false) return null;
+
+  const fondo = plan.fondoId
+    ? calcularFondos(datos, hoy).find((f) => f.id === plan.fondoId) || null
+    : null;
+  const categoriaAhorro = fondo ? fondo.categoriaId : (plan.categoriaAhorroId || null);
+  const metaAhorro = metaAhorroDelMes(plan, mes);
+  const ahorroMes = categoriaAhorro
+    ? (datos.egresos || [])
+      .filter((e) => e.categoriaId === categoriaAhorro && mesDe(e.fecha) === mes)
+      .reduce((suma, e) => suma + e.monto, 0)
+    : 0;
+  const porcentajeAhorro = metaAhorro ? Math.min(100, Math.round((ahorroMes / metaAhorro) * 100)) : 0;
+
+  return {
+    nombre: plan.nombre || 'Plan',
+    metaAhorro,
+    ahorroMes,
+    porcentajeAhorro,
+    completoMes: Boolean(metaAhorro) && ahorroMes >= metaAhorro,
+    fondo,
+  };
+}
+
+/**
+ * Registro de peso y/o cintura. Peso en gramos (105 kg = 105000) y cintura
+ * en centímetros (número). Al menos uno de los dos es obligatorio.
+ */
+export function crearMedida(input, opciones = {}) {
+  const ahora = opciones.ahora || new Date();
+  const hoy = opciones.hoy || hoyLocal(ahora);
+  const fecha = input.fecha;
+
+  if (!FECHA_ISO.test(fecha || '')) throw new Error('La fecha es obligatoria.');
+  if (fecha > hoy) throw new Error('La fecha no puede estar en el futuro.');
+
+  const persona = input.persona === 'ella' ? 'ella' : 'el';
+  const pesoGr = input.pesoGr === undefined || input.pesoGr === null ? null : input.pesoGr;
+  const cinturaCm = input.cinturaCm === undefined || input.cinturaCm === null ? null : input.cinturaCm;
+
+  if (pesoGr === null && cinturaCm === null) throw new Error('Registra al menos peso o cintura.');
+  if (pesoGr !== null && (!Number.isInteger(pesoGr) || pesoGr <= 0 || pesoGr > 500000)) {
+    throw new Error('El peso no es válido.');
+  }
+  if (cinturaCm !== null && (typeof cinturaCm !== 'number' || !Number.isFinite(cinturaCm) || cinturaCm <= 0 || cinturaCm > 300)) {
+    throw new Error('La cintura no es válida.');
+  }
+
+  const ts = ahora.toISOString();
+  return {
+    id: opciones.id || createId(),
+    fecha,
+    persona,
+    pesoGr,
+    cinturaCm,
+    nota: input.nota || '',
+    creadoEn: ts,
+    actualizadoEn: ts,
+  };
+}
+
+/**
+ * Progreso de una persona: primer y último peso/cintura y cambio acumulado.
+ */
+export function calcularProgresoMedidas(medidas, persona) {
+  const regs = (medidas || [])
+    .filter((m) => (m.persona === 'ella' ? 'ella' : 'el') === persona)
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
+
+  const conPeso = regs.filter((m) => typeof m.pesoGr === 'number');
+  const conCintura = regs.filter((m) => typeof m.cinturaCm === 'number');
+  const primero = conPeso[0] || null;
+  const ultimo = conPeso[conPeso.length - 1] || null;
+  const primeraCintura = conCintura[0] || null;
+  const ultimaCintura = conCintura[conCintura.length - 1] || null;
+
+  return {
+    persona,
+    registros: regs.length,
+    pesoInicialGr: primero ? primero.pesoGr : null,
+    pesoActualGr: ultimo ? ultimo.pesoGr : null,
+    cambioPesoGr: primero && ultimo ? ultimo.pesoGr - primero.pesoGr : null,
+    cinturaInicialCm: primeraCintura ? primeraCintura.cinturaCm : null,
+    cinturaActualCm: ultimaCintura ? ultimaCintura.cinturaCm : null,
+    cambioCinturaCm: primeraCintura && ultimaCintura
+      ? Math.round((ultimaCintura.cinturaCm - primeraCintura.cinturaCm) * 10) / 10
+      : null,
+  };
+}
+
+export function crearItemViaje(input, opciones = {}) {
+  const ahora = opciones.ahora || new Date();
+  const texto = (input.texto || '').trim();
+  if (!texto) throw new Error('Escribe el pendiente del viaje.');
+  const ts = ahora.toISOString();
+  return {
+    id: opciones.id || createId(),
+    texto,
+    hecho: Boolean(input.hecho),
+    creadoEn: ts,
+    actualizadoEn: ts,
+  };
+}
+
+export function resumenViaje(viaje) {
+  const items = viaje || [];
+  const hechos = items.filter((i) => i.hecho).length;
+  return {
+    total: items.length,
+    hechos,
+    porcentaje: items.length ? Math.round((hechos / items.length) * 100) : 0,
+  };
+}
+
+/**
+ * Fusiona dos documentos Clara (local y nube) para la sincronización:
+ * - Si uno tiene `reemplazadoEn` más reciente, ese documento gana completo
+ *   (un «reemplazar todo» intencional no resucita datos viejos).
+ * - Los arreglos se fusionan por id; gana el `actualizadoEn` más reciente.
+ * - Los borrados viajan como `eliminados` (tombstones) y ganan si son
+ *   posteriores al registro.
+ * - Presupuestos, configuración y plan se resuelven por su marca de tiempo.
+ */
+export function fusionarDocumentos(local, remoto) {
+  const l = migrar(local);
+  const r = migrar(remoto);
+
+  const reemplazoL = l.reemplazadoEn || '';
+  const reemplazoR = r.reemplazadoEn || '';
+  if (reemplazoL !== reemplazoR) {
+    return reemplazoL > reemplazoR ? l : r;
+  }
+
+  const doc = crearDatosVacios(l.configuracion?.moneda || r.configuracion?.moneda || 'MXN');
+
+  // Configuración: gana la que tenga actualizadoEn más reciente.
+  const cfgL = l.configuracion || {};
+  const cfgR = r.configuracion || {};
+  doc.configuracion = { ...((cfgR.actualizadoEn || '') > (cfgL.actualizadoEn || '') ? cfgR : cfgL) };
+
+  // Presupuestos: gana el documento con presupuestosActualizadoEn más reciente.
+  if ((r.presupuestosActualizadoEn || '') > (l.presupuestosActualizadoEn || '')) {
+    doc.presupuestos = { ...r.presupuestos };
+    doc.presupuestosActualizadoEn = r.presupuestosActualizadoEn;
+  } else {
+    doc.presupuestos = { ...l.presupuestos };
+    doc.presupuestosActualizadoEn = l.presupuestosActualizadoEn || '';
+  }
+
+  // Plan: documento completo con actualizadoEn más reciente.
+  const planL = l.plan;
+  const planR = r.plan;
+  if (!planR) doc.plan = planL;
+  else if (!planL) doc.plan = planR;
+  else doc.plan = (planR.actualizadoEn || '') > (planL.actualizadoEn || '') ? planR : planL;
+
+  // Tumbas: unión por (tipo, id) con la fecha más reciente.
+  const tumbas = new Map();
+  for (const e of [...(l.eliminados || []), ...(r.eliminados || [])]) {
+    if (!e || !e.id || !e.tipo) continue;
+    const clave = `${e.tipo}:${e.id}`;
+    if (!tumbas.has(clave) || (e.eliminadoEn || '') > (tumbas.get(clave).eliminadoEn || '')) {
+      tumbas.set(clave, e);
+    }
+  }
+  doc.eliminados = [...tumbas.values()];
+
+  const colecciones = [
+    ['ingresos', 'ingreso', true],
+    ['egresos', 'egreso', true],
+    ['pendientes', 'pendiente', true],
+    ['reglasRecurrentes', 'regla', true],
+    ['fondos', 'fondo', true],
+    ['medidas', 'medida', true],
+    ['viaje', 'viaje', true],
+    ['categoriasIngresos', 'categoriaIngreso', false],
+    ['categoriasEgresos', 'categoriaEgreso', false],
+  ];
+
+  for (const [campo, tipo, admiteTumba] of colecciones) {
+    const mapa = new Map();
+    for (const item of [...(l[campo] || []), ...(r[campo] || [])]) {
+      if (!item || !item.id) continue;
+      const existente = mapa.get(item.id);
+      if (!existente || (item.actualizadoEn || '') > (existente.actualizadoEn || '')) {
+        mapa.set(item.id, item);
+      }
+    }
+    doc[campo] = [...mapa.values()].filter((item) => {
+      if (!admiteTumba) return true;
+      const tumba = tumbas.get(`${tipo}:${item.id}`);
+      if (!tumba) return true;
+      const sello = item.actualizadoEn || item.creadoEn || '';
+      return sello > (tumba.eliminadoEn || '');
+    });
+  }
+
+  // Orden determinista por id para que dos dispositivos produzcan el mismo JSON
+  // al fusionar lo mismo y la sincronización no entre en ping-pong.
+  for (const [campo] of colecciones) {
+    doc[campo].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+  doc.eliminados.sort((a, b) => {
+    const ka = `${a.tipo}:${a.id}`;
+    const kb = `${b.tipo}:${b.id}`;
+    return ka.localeCompare(kb) || String(a.eliminadoEn || '').localeCompare(String(b.eliminadoEn || ''));
+  });
+
+  asegurarOtros(doc.categoriasIngresos, 'cat-ing-otros', CATEGORIAS_INGRESOS_DEFAULT);
+  asegurarOtros(doc.categoriasEgresos, 'cat-egr-otros', CATEGORIAS_EGRESOS_DEFAULT);
+  doc.reemplazadoEn = reemplazoL || '';
+  doc.version = VERSION_ESQUEMA;
+  return doc;
+}
+
+function huellaCorta(texto) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i++) {
+    hash ^= texto.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+/**
+ * Fusión de TRES VÍAS para la nube (base = última copia sincronizada).
+ * - Si solo un lado cambió un registro, gana ese lado.
+ * - Si ambos cambiaron el MISMO registro de forma distinta, no se pierde
+ *   ninguno: gana uno de forma determinista por id y el otro se conserva como
+ *   copia con id `<id>-conflicto-<huella>` y `conflicto: true`.
+ * - Edición contra borrado simultáneos: se conserva la edición marcada con
+ *   `conflicto: true` (no se pierde dinero ni datos).
+ * - Sin base (primera sincronización) cae al merge por registro existente.
+ * - Presupuestos, configuración y plan: gana la marca de tiempo más reciente.
+ */
+export function fusionarDocumentos3(local, remoto, base = null) {
+  const l = migrar(local);
+  const r = migrar(remoto);
+  const baseDoc = base ? migrar(base) : null;
+
+  const reemplazoL = l.reemplazadoEn || '';
+  const reemplazoR = r.reemplazadoEn || '';
+  if (reemplazoL !== reemplazoR) {
+    return reemplazoL > reemplazoR ? l : r;
+  }
+  if (!baseDoc) return fusionarDocumentos(l, r);
+
+  const doc = crearDatosVacios(l.configuracion?.moneda || r.configuracion?.moneda || 'MXN');
+
+  const cfgL = l.configuracion || {};
+  const cfgR = r.configuracion || {};
+  doc.configuracion = { ...((cfgR.actualizadoEn || '') > (cfgL.actualizadoEn || '') ? cfgR : cfgL) };
+
+  if ((r.presupuestosActualizadoEn || '') > (l.presupuestosActualizadoEn || '')) {
+    doc.presupuestos = { ...r.presupuestos };
+    doc.presupuestosActualizadoEn = r.presupuestosActualizadoEn;
+  } else {
+    doc.presupuestos = { ...l.presupuestos };
+    doc.presupuestosActualizadoEn = l.presupuestosActualizadoEn || '';
+  }
+
+  const planL = l.plan;
+  const planR = r.plan;
+  if (!planR) doc.plan = planL;
+  else if (!planL) doc.plan = planR;
+  else doc.plan = (planR.actualizadoEn || '') > (planL.actualizadoEn || '') ? planR : planL;
+
+  // Tumbas (unión de los tres documentos por tipo:id, la más reciente)
+  const tumbas = new Map();
+  for (const e of [...(l.eliminados || []), ...(r.eliminados || []), ...(baseDoc.eliminados || [])]) {
+    if (!e || !e.id || !e.tipo) continue;
+    const clave = `${e.tipo}:${e.id}`;
+    if (!tumbas.has(clave) || (e.eliminadoEn || '') > (tumbas.get(clave).eliminadoEn || '')) {
+      tumbas.set(clave, e);
+    }
+  }
+
+  const colecciones = [
+    ['ingresos', 'ingreso', true],
+    ['egresos', 'egreso', true],
+    ['pendientes', 'pendiente', true],
+    ['reglasRecurrentes', 'regla', true],
+    ['fondos', 'fondo', true],
+    ['medidas', 'medida', true],
+    ['viaje', 'viaje', true],
+    ['categoriasIngresos', 'categoriaIngreso', false],
+    ['categoriasEgresos', 'categoriaEgreso', false],
+  ];
+
+  const igual = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const sello = (x) => (x ? (x.actualizadoEn || x.creadoEn || '') : '');
+  const canon = (x) => JSON.stringify(x);
+  // Gana el sello más reciente; si empatan, el JSON canónico mayor.
+  // Es determinista para que los dos teléfonos lleguen al mismo resultado.
+  const ganador = (a, b) => {
+    const sa = sello(a);
+    const sb = sello(b);
+    if (sa !== sb) return sa > sb ? a : b;
+    return canon(a) >= canon(b) ? a : b;
+  };
+
+  for (const [campo, tipo, admiteTumba] of colecciones) {
+    const mapL = new Map((l[campo] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+    const mapR = new Map((r[campo] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+    const mapB = new Map((baseDoc[campo] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+    const ids = new Set([...mapL.keys(), ...mapR.keys(), ...mapB.keys()]);
+    const resultado = new Map();
+    const revividos = new Set();
+
+    for (const id of ids) {
+      const L = mapL.get(id);
+      const R = mapR.get(id);
+      const B = mapB.get(id);
+
+      if (igual(L, R)) {
+        if (L) resultado.set(id, L);
+        continue;
+      }
+      const lCambio = !igual(L, B);
+      const rCambio = !igual(R, B);
+
+      if (lCambio && !rCambio) {
+        if (L) resultado.set(id, L);
+        continue;
+      }
+      if (!lCambio && rCambio) {
+        if (R) resultado.set(id, R);
+        continue;
+      }
+      if (!lCambio && !rCambio) {
+        if (L) resultado.set(id, L);
+        continue;
+      }
+
+      // Ambos cambiaron de forma distinta
+      if (L && R) {
+        const win = ganador(L, R);
+        const lose = win === L ? R : L;
+        resultado.set(id, win);
+        const copia = JSON.parse(JSON.stringify(lose));
+        copia.id = `${id}-conflicto-${huellaCorta(canon(lose))}`;
+        copia.conflicto = true;
+        copia.conflictoDe = id;
+        resultado.set(copia.id, copia);
+      } else {
+        // Edición contra borrado: se conserva la edición, marcada como conflicto.
+        const editado = L || R;
+        resultado.set(id, { ...editado, conflicto: true, conflictoDe: id });
+        revividos.add(id);
+      }
+    }
+
+    doc[campo] = [...resultado.values()].filter((item) => {
+      if (!admiteTumba) return true;
+      if (revividos.has(item.id)) return true;
+      const tumba = tumbas.get(`${tipo}:${item.id}`);
+      if (!tumba) return true;
+      return sello(item) > (tumba.eliminadoEn || '');
+    }).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+
+  doc.eliminados = [...tumbas.values()].sort((a, b) => {
+    const ka = `${a.tipo}:${a.id}`;
+    const kb = `${b.tipo}:${b.id}`;
+    return ka.localeCompare(kb) || String(a.eliminadoEn || '').localeCompare(String(b.eliminadoEn || ''));
+  });
+
+  asegurarOtros(doc.categoriasIngresos, 'cat-ing-otros', CATEGORIAS_INGRESOS_DEFAULT);
+  asegurarOtros(doc.categoriasEgresos, 'cat-egr-otros', CATEGORIAS_EGRESOS_DEFAULT);
+  doc.reemplazadoEn = reemplazoL || '';
+  doc.version = VERSION_ESQUEMA;
+  return doc;
+}
+
+// ---------------------------------------------------------------------------
 // Categorías (sección 7)
 // ---------------------------------------------------------------------------
 
@@ -1092,11 +1536,14 @@ export function validarRespaldo(content) {
   }
 
   // Validar arrays
-  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes', 'fondos'];
+  const camposArray = ['categoriasIngresos', 'categoriasEgresos', 'ingresos', 'egresos', 'pendientes', 'reglasRecurrentes', 'fondos', 'medidas', 'viaje', 'eliminados'];
   for (const campo of camposArray) {
     if (datos[campo] !== undefined && !Array.isArray(datos[campo])) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
     }
+  }
+  if (datos.plan !== undefined && datos.plan !== null && (typeof datos.plan !== 'object' || Array.isArray(datos.plan))) {
+    return { valido: false, error: 'El campo "plan" debe ser un objeto o null.' };
   }
 
   // Validar fondos (si vienen)
@@ -1271,8 +1718,16 @@ export function fusionarDatos(actuales, importados) {
   const nuevosPendientes = fusionarMapa(pendientesActuales, importados.pendientes || []);
   const nuevasReglas = fusionarMapa(reglasActuales, importados.reglasRecurrentes || []);
   const nuevosFondos = fusionarMapa(fondosActuales, importados.fondos || []);
+  const nuevasMedidas = fusionarMapa(idSet(actuales.medidas || []), importados.medidas || []);
+  const nuevoViaje = fusionarMapa(idSet(actuales.viaje || []), importados.viaje || []);
   const nuevasCatsIngresos = fusionarMapa(categoriasIngresosActuales, importados.categoriasIngresos || []);
   const nuevasCatsEgresos = fusionarMapa(categoriasEgresosActuales, importados.categoriasEgresos || []);
+
+  // Plan: gana el más reciente si ambos existen
+  let plan = actuales.plan || null;
+  if (importados.plan && (!plan || (importados.plan.actualizadoEn || '') > (plan.actualizadoEn || ''))) {
+    plan = importados.plan;
+  }
 
   // Presupuestos y configuración se conservan del actual
   const fusionados = {
@@ -1282,6 +1737,9 @@ export function fusionarDatos(actuales, importados) {
     pendientes: nuevosPendientes,
     reglasRecurrentes: nuevasReglas,
     fondos: nuevosFondos,
+    medidas: nuevasMedidas,
+    viaje: nuevoViaje,
+    plan,
     categoriasIngresos: nuevasCatsIngresos,
     categoriasEgresos: nuevasCatsEgresos,
   };
@@ -1397,9 +1855,15 @@ export function validarDatosGuardados(datos) {
       return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
     }
   }
-  // v1 no tiene fondos; se permite undefined y migrar() lo completa.
-  if (datos.fondos !== undefined && !Array.isArray(datos.fondos)) {
-    return { valido: false, error: 'El campo "fondos" debe ser una lista.' };
+  // Campos de versiones anteriores (fondos, plan, medidas, viaje, eliminados)
+  // pueden faltar; migrar() los completa.
+  for (const campo of ['fondos', 'medidas', 'viaje', 'eliminados']) {
+    if (datos[campo] !== undefined && !Array.isArray(datos[campo])) {
+      return { valido: false, error: `El campo "${campo}" debe ser una lista.` };
+    }
+  }
+  if (datos.plan !== undefined && datos.plan !== null && (typeof datos.plan !== 'object' || Array.isArray(datos.plan))) {
+    return { valido: false, error: 'El campo "plan" debe ser un objeto o null.' };
   }
   for (const fondo of datos.fondos || []) {
     if (!fondo || typeof fondo !== 'object' || typeof fondo.nombre !== 'string' || !fondo.nombre.trim()) {

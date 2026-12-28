@@ -16,11 +16,14 @@ import {
   crearFondo,
   crearReglaRecurrente,
   crearPendiente,
+  crearPlan,
+  crearItemViaje,
   validarDatosGuardados,
   empaquetarRespaldo,
   verificarIntegridadRespaldo,
   contarRegistros,
   calcularFondos,
+  resumenPlan,
 } from '../core.js';
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -136,6 +139,52 @@ datos.fondos.push(crearFondo({
 }, { id: 'fondo-japon', ahora: AHORA }));
 
 // ---------------------------------------------------------------------------
+// 4b. Plan 2027: meta de ahorro mensual (4/6/6/7) ligada al Fondo Japón
+// ---------------------------------------------------------------------------
+
+datos.plan = crearPlan({
+  nombre: 'Plan 2027',
+  fondoId: 'fondo-japon',
+  metas: [
+    { desde: '2027-01-01', monto: 400000 },  // enero: $4,000
+    { desde: '2027-02-01', monto: 600000 },  // febrero-marzo: $6,000
+    { desde: '2027-04-01', monto: 700000 },  // desde abril: $7,000
+  ],
+}, { id: 'plan-2027', ahora: AHORA });
+
+// ---------------------------------------------------------------------------
+// 4c. Checklist del viaje (se marca solo; se puede ampliar desde la app)
+// ---------------------------------------------------------------------------
+
+const checklist = [
+  ['Pasaportes vigentes (mínimo 6 meses después del viaje)', true],
+  ['Visas de EE. UU. vigentes (si el vuelo hace escala en EE. UU.)', true],
+  ['Cuenta Japón creada y transferencia automática programada', true],
+  ['Presupuesto del viaje aprobado (techo $158,000 / base $131,500)', true],
+  ['Auditar gastos de enero y ajustar topes', false],
+  ['Compuerta 1 (31-mar-2027): revisar ahorro y decidir seguir o ajustar', false],
+  ['Fijar días del viaje (30-sep-2027): 9-10 base o 12', false],
+  ['Comprar vuelos may-jun 2028 (≤$34,000 pp; el fondo los cubre)', false],
+  ['Reservar hoteles con cancelación gratuita (feb-abr 2028)', false],
+  ['Contratar seguro de viaje (gastos médicos + cancelación) antes de pagar vuelos', false],
+  ['Comprar eSIM o Pocket WiFi', false],
+  ['Revisar requisitos JESTA (prevista para 2028) y vigencia de pasaportes', false],
+  ['Llevar tarjeta sin comisión por tipo de cambio y avisar al banco', false],
+  ['Practicar caminatas de 8-10 km (él y ella)', false],
+  ['Probar zapatos de caminata nuevos antes del viaje', false],
+  ['Armar lista de equipaje ligero (maletas Volaris con Invex)', false],
+  ['Dejar cubiertos los pagos fijos durante el viaje', false],
+  ['Guardar $8,500 de colchón por vacaciones sin goce de ella', false],
+];
+
+checklist.forEach(([texto, hecho], i) => {
+  datos.viaje.push(crearItemViaje(
+    { texto, hecho },
+    { id: `viaje-${String(i + 1).padStart(2, '0')}`, ahora: AHORA }
+  ));
+});
+
+// ---------------------------------------------------------------------------
 // 5. Pendientes: compuertas y recordatorios del plan
 // ---------------------------------------------------------------------------
 
@@ -179,4 +228,8 @@ console.log('Semilla generada:', salida);
 console.log('Registros:', contarRegistros(datos));
 console.log('Presupuesto mensual total:', (totalPresupuesto / 100).toFixed(2), 'MXN');
 console.log('Fondo Japón inicial:', (fondo.actual / 100).toFixed(2), 'de', (fondo.objetivo / 100).toFixed(2), '· faltan', (fondo.faltante / 100).toFixed(2), '· sugerido', (fondo.sugeridoMensual / 100).toFixed(2), '/mes durante', fondo.mesesRestantes, 'meses');
+const rpEne = resumenPlan(datos, '2027-01', '2026-12-28');
+const rpAbr = resumenPlan(datos, '2027-04', '2026-12-28');
+console.log('Plan 2027 · meta enero:', (rpEne.metaAhorro / 100).toFixed(2), '· meta abril:', (rpAbr.metaAhorro / 100).toFixed(2));
+console.log('Checklist del viaje:', datos.viaje.length, 'items ·', datos.viaje.filter((v) => v.hecho).length, 'hechos');
 console.log('Respaldo verificado:', verificacion.verificado, '· conteos:', JSON.stringify(sobre.registros));

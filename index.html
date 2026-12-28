@@ -83,9 +83,9 @@
           <span class="nav-icon" aria-hidden="true">🎯</span>
           <span class="nav-label">Fondos</span>
         </button>
-        <button class="nav-tab" data-view="pendientes" aria-label="Pendientes">
-          <span class="nav-icon" aria-hidden="true">✅</span>
-          <span class="nav-label">Pendientes</span>
+        <button class="nav-tab" data-view="pendientes" aria-label="Plan">
+          <span class="nav-icon" aria-hidden="true">🗓️</span>
+          <span class="nav-label">Plan</span>
         </button>
       </nav>
     </header>
@@ -153,6 +153,9 @@
         <h3>Por persona este mes</h3>
         <div id="personas-resumen" class="personas-grid"></div>
       </section>
+
+      <!-- Plan 2027 (tarjeta resumen) -->
+      <section id="plan-dashboard" class="plan-dashboard-section" aria-label="Plan 2027"></section>
 
       <!-- Cierre semanal -->
       <section class="week-section" aria-labelledby="week-title">
@@ -477,13 +480,81 @@
     </main>
 
     <!-- ================================================================= -->
-    <!-- Vista: Pendientes (placeholder, se completa en Fase 4)            -->
+    <!-- Vista: Plan (Plan 2027, salud, checklist del viaje y pendientes)  -->
     <!-- ================================================================= -->
     <main id="view-pendientes" class="view">
       <div class="view-header">
-        <h2>Pendientes</h2>
-        <button class="btn btn-primary btn-add" id="add-pendiente-btn" aria-label="Agregar pendiente">
-          + Nuevo pendiente
+        <h2>Plan</h2>
+      </div>
+
+      <!-- Plan 2027 -->
+      <section id="plan-seccion" class="plan-seccion" aria-label="Plan 2027"></section>
+
+      <!-- Salud: peso y medidas -->
+      <section class="plan-bloque" aria-label="Peso y medidas">
+        <div class="section-header">
+          <h3>Peso y medidas</h3>
+          <button class="btn btn-secondary btn-sm" id="add-medida-btn" type="button">+ Registro</button>
+        </div>
+        <div id="salud-resumen" class="salud-resumen"></div>
+        <form id="medida-form" class="entry-form hidden" aria-label="Formulario de medida">
+          <input type="hidden" id="medida-id">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="medida-fecha">Fecha</label>
+              <input type="date" id="medida-fecha" required>
+            </div>
+            <div class="form-group">
+              <label for="medida-persona">¿De quién?</label>
+              <select id="medida-persona">
+                <option value="el">Él</option>
+                <option value="ella">Ella</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="medida-peso">Peso (kg)</label>
+              <input type="text" id="medida-peso" inputmode="decimal" placeholder="105.0">
+            </div>
+            <div class="form-group">
+              <label for="medida-cintura">Cintura (cm)</label>
+              <input type="text" id="medida-cintura" inputmode="decimal" placeholder="110">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="medida-nota">Nota</label>
+            <input type="text" id="medida-nota" maxlength="100" placeholder="Opcional">
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <button type="button" class="btn btn-secondary" data-cancel>Cancelar</button>
+          </div>
+        </form>
+        <ul id="medidas-list" class="entry-list"></ul>
+        <div id="medidas-empty" class="empty-state hidden">
+          <p>Sin registros todavía. Anoten peso y cintura una vez por semana (en ayunas).</p>
+        </div>
+      </section>
+
+      <!-- Checklist del viaje -->
+      <section class="plan-bloque" aria-label="Checklist del viaje">
+        <div class="section-header">
+          <h3>Checklist del viaje</h3>
+          <span id="viaje-progreso" class="viaje-progreso"></span>
+        </div>
+        <form id="viaje-form" class="viaje-add-form">
+          <input type="text" id="viaje-input" placeholder="Agregar pendiente del viaje" maxlength="120" aria-label="Nuevo pendiente del viaje">
+          <button type="submit" class="btn btn-secondary btn-sm">Agregar</button>
+        </form>
+        <ul id="viaje-list" class="entry-list viaje-list"></ul>
+      </section>
+
+      <!-- Pendientes y compuertas -->
+      <div class="section-header plan-pendientes-header">
+        <h3>Pendientes y compuertas</h3>
+        <button class="btn btn-primary btn-add btn-sm" id="add-pendiente-btn" aria-label="Agregar pendiente">
+          + Nuevo
         </button>
       </div>
 
@@ -600,6 +671,7 @@
     <!-- ================================================================= -->
     <button class="settings-btn" id="settings-btn" aria-label="Configuración">⚙️</button>
     <div id="settings-menu" class="settings-menu hidden" role="menu">
+      <button class="settings-menu-item" data-action="cuenta" role="menuitem">Cuenta y sincronización</button>
       <button class="settings-menu-item" data-action="moneda" role="menuitem">Moneda</button>
       <button class="settings-menu-item" data-action="tema" role="menuitem">Tema</button>
       <button class="settings-menu-item" data-action="exportar" role="menuitem">Exportar datos</button>
@@ -656,6 +728,58 @@
     <!-- Input oculto para importar -->
     <input type="file" id="import-file" accept=".json" class="hidden">
     <input type="file" id="verify-file" accept=".json" class="hidden">
+
+    <!-- ================================================================= -->
+    <!-- Diálogo: cuenta y sincronización en la nube                       -->
+    <!-- ================================================================= -->
+    <div id="cuenta-dialog" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cuenta-title">
+      <div class="dialog-card">
+        <h3 id="cuenta-title">Cuenta y sincronización</h3>
+
+        <div id="cuenta-noconfig" class="hidden">
+          <p class="dialog-detail">La nube no está configurada. Agrega <code>cloud-config.json</code> con la URL y la clave pública de tu proyecto Supabase (ver <code>docs/nube-cuentas.md</code>). Mientras tanto, la app funciona local.</p>
+          <div class="dialog-actions"><button type="button" class="btn btn-secondary" id="cuenta-cerrar2">Cerrar</button></div>
+        </div>
+
+        <div id="cuenta-login" class="hidden">
+          <p class="dialog-detail">Entra con tu cuenta para compartir los datos de la casa con tu pareja. Las cuentas se crean en Supabase (pasos en <code>docs/nube-cuentas.md</code>).</p>
+          <form id="cuenta-form">
+            <div class="form-group">
+              <label for="cuenta-email">Correo</label>
+              <input type="email" id="cuenta-email" autocomplete="username" required>
+            </div>
+            <div class="form-group">
+              <label for="cuenta-password">Contraseña</label>
+              <input type="password" id="cuenta-password" autocomplete="current-password" required>
+            </div>
+            <p id="cuenta-error" class="form-error" role="alert"></p>
+            <div class="dialog-actions">
+              <button type="submit" class="btn btn-primary">Iniciar sesión</button>
+              <button type="button" class="btn btn-secondary" id="cuenta-cancel">Cerrar</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="cuenta-sesion" class="hidden">
+          <p id="cuenta-usuario"></p>
+          <p id="cuenta-estado" class="dialog-detail"></p>
+          <div class="dialog-actions dialog-actions-column">
+            <button type="button" id="cuenta-sync" class="btn btn-primary">Sincronizar ahora</button>
+            <button type="button" id="cuenta-logout" class="btn btn-secondary">Cerrar sesión</button>
+            <button type="button" id="cuenta-cerrar" class="btn btn-link">Cerrar</button>
+          </div>
+        </div>
+
+        <div id="cuenta-decision" class="hidden">
+          <p class="dialog-detail">Este teléfono todavía no tiene datos y en la nube ya hay datos de la pareja. Elige con cuidado:</p>
+          <div class="dialog-actions dialog-actions-column">
+            <button type="button" id="cuenta-adoptar" class="btn btn-primary">Usar los datos de la nube</button>
+            <button type="button" id="cuenta-decision-cancel" class="btn btn-secondary">Ahora no (seguir local)</button>
+            <button type="button" id="cuenta-decision-logout" class="btn btn-link">Cerrar sesión</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- ================================================================= -->
     <!-- Diálogo: guardar respaldo                                         -->

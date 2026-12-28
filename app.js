@@ -42,11 +42,17 @@ import {
   calcularOcurrencias,
   generarRecurrentesPendientes,
   proximasOcurrencias,
-  // Pareja, fondos y CSV
+  // Pareja, fondos, CSV, plan, salud y viaje
   resumenPorPersona,
   crearFondo,
   calcularFondos,
   generarCSV,
+  resumenPlan,
+  crearMedida,
+  calcularProgresoMedidas,
+  crearItemViaje,
+  resumenViaje,
+  fusionarDocumentos3,
   // Categorías
   eliminarCategoria,
   // Importar/exportar
@@ -81,8 +87,17 @@ import {
   infoSnapshot,
 } from './storage.js';
 
+import {
+  normalizarConfigNube,
+  iniciarSesionNube,
+  cerrarSesionNube,
+  asegurarSesionNube,
+  descargarDocumentoNube,
+  guardarDocumentoNube,
+} from './cloud.js';
+
 // ============================================================================
-// Almacenamiento (sección 11 de DECISIONES.md)
+// Almacenamiento (sección 11 de DECISIONES.md) y nube opcional
 // ============================================================================
 
 let datos = null;
@@ -90,6 +105,24 @@ let storageError = false;
 let modoRecuperacion = null;
 let migracionPendiente = false;
 let modoDemo = false;
+
+const NUBE_SESION_KEY = 'clara:nube:sesion';
+const NUBE_BASE_KEY = 'clara:nube:base';
+let nubeConfig = null;
+let nubeSesion = null;
+let nubeBase = null; // última copia sincronizada (base del merge de 3 vías)
+let nubeVersion = null; // última versión remota conocida
+let nubeDecision = null; // 'adoptar' cuando el local está vacío y la nube tiene datos
+let nubeRemotoPendiente = null;
+let nubeEstado = 'local'; // local | sin-config | desconectado | sincronizando | sincronizado | requiere-decision | sin-conexion | error
+let nubeUltimoError = '';
+let nubeUltimoSync = null;
+let nubeProgramada = null;
+let nubeSincronizando = false;
+let nubePendienteSync = false;
+let nubeAutoPausado = false;
+let nubeIniciada = false;
+let aplicandoNube = false;
 
 function cargar() {
   const resultado = cargarDe(localStorage);
@@ -115,7 +148,10 @@ function guardar(nuevosDatos) {
   if (storageError) return false;
 
   const resultado = guardarEn(localStorage, nuevosDatos);
-  if (resultado.ok) return true;
+  if (resultado.ok) {
+    if (!aplicandoNube) programarSincronizacion();
+    return true;
+  }
 
   if (resultado.error === 'cuota') {
     storageError = true;
@@ -129,6 +165,410 @@ function guardar(nuevosDatos) {
 function mostrarStorageWarning() {
   const el = document.getElementById('storage-warning');
   if (el) el.classList.remove('hidden');
+}
+
+// ============================================================================
+// Nube opcional (cuentas + documento compartido) — Supabase
+// ============================================================================
+
+function leerSesionNube() {
+  try {
+    const raw = localStorage.getItem(NUBE_SESION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarSesionNube(sesion) {
+  nubeSesion = sesion;
+  try {
+    if (sesion) localStorage.setItem(NUBE_SESION_KEY, JSON.stringify(sesion));
+    else localStorage.removeItem(NUBE_SESION_KEY);
+  } catch {
+    // sin almacenamiento: la sesión vive solo en memoria
+  }
+}
+
+function leerBaseNube() {
+  try {
+    const raw = localStorage.getItem(NUBE_BASE_KEY);
+    const obj = raw ? JSON.parse(raw) : null;
+    if (obj && obj.doc && typeof obj.doc === 'object') {
+      nubeBase = obj.doc;
+      nubeVersion = Number.isFinite(Number(obj.version)) ? Number(obj.version) : null;
+    }
+  } catch {
+    nubeBase = null;
+    nubeVersion = null;
+  }
+}
+
+function guardarBaseNube(doc, version, sello) {
+  nubeBase = doc;
+  nubeVersion = version;
+  try {
+    localStorage.setItem(NUBE_BASE_KEY, JSON.stringify({ doc, version, sello: sello || '' }));
+  } catch {
+    // si no cabe en localStorage, la base vive solo en memoria
+  }
+}
+
+async function cargarConfigNube() {
+  try {
+    const respuesta = await fetch('cloud-config.json', { cache: 'no-store' });
+    if (!respuesta.ok) return null;
+    const json = await respuesta.json();
+    return normalizarConfigNube(json);
+  } catch {
+    return null;
+  }
+}
+
+function datosVaciosParaNube(d) {
+  return !(
+    d.ingresos?.length || d.egresos?.length || d.pendientes?.length ||
+    d.reglasRecurrentes?.length || d.fondos?.length || d.medidas?.length ||
+    d.viaje?.length || d.plan
+  );
+}
+
+function textoEstadoNube() {
+  if (nubeEstado === 'sincronizando') return 'Sincronizando…';
+  if (nubeEstado === 'requiere-decision') return 'Este teléfono no tiene datos y en la nube ya hay datos de la pareja. Elige «Usar los datos de la nube» o sigue en modo local.';
+  if (nubeEstado === 'sin-conexion') return 'Sin conexión. Tus cambios están guardados en este dispositivo y se subirán cuando vuelva el internet.';
+  if (nubeEstado === 'error') return 'No se pudo sincronizar: ' + (nubeUltimoError || 'error desconocido');
+  if (nubeEstado === 'sincronizado') {
+    let texto = 'Sincronizado';
+    if (nubeUltimoSync) {
+      const fecha = new Date(nubeUltimoSync);
+      if (!Number.isNaN(fecha.getTime())) {
+        texto += ' · ' + fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+    return texto + '. Los datos se comparten con la otra cuenta.';
+  }
+  return 'Sesión iniciada. Pulsa «Sincronizar ahora» o espera unos segundos.';
+}
+
+function actualizarUiNube() {
+  const mostrar = (sel, visible) => {
+    const el = $(sel);
+    if (el) el.classList.toggle('hidden', !visible);
+  };
+  if (!nubeConfig) {
+    mostrar('#cuenta-noconfig', true);
+    mostrar('#cuenta-login', false);
+    mostrar('#cuenta-sesion', false);
+    mostrar('#cuenta-decision', false);
+    return;
+  }
+  mostrar('#cuenta-noconfig', false);
+  if (nubeSesion && nubeDecision === 'adoptar') {
+    mostrar('#cuenta-login', false);
+    mostrar('#cuenta-sesion', false);
+    mostrar('#cuenta-decision', true);
+  } else if (nubeSesion) {
+    mostrar('#cuenta-login', false);
+    mostrar('#cuenta-decision', false);
+    mostrar('#cuenta-sesion', true);
+    const usuario = $('#cuenta-usuario');
+    if (usuario) usuario.textContent = `Sesión: ${nubeSesion.user?.email || '—'}`;
+    const estado = $('#cuenta-estado');
+    if (estado) estado.textContent = textoEstadoNube();
+    const btn = $('#cuenta-sync');
+    if (btn) btn.disabled = nubeSincronizando;
+  } else {
+    mostrar('#cuenta-login', true);
+    mostrar('#cuenta-sesion', false);
+    mostrar('#cuenta-decision', false);
+  }
+}
+
+function programarSincronizacion() {
+  if (!nubeConfig || !nubeSesion || modoDemo || nubeAutoPausado || nubeDecision) return;
+  clearTimeout(nubeProgramada);
+  nubeProgramada = setTimeout(() => { sincronizarNube(); }, 1200);
+}
+
+function aplicarDocumentoNube(fusion) {
+  if (JSON.stringify(datos) === JSON.stringify(fusion)) return false;
+  aplicandoNube = true;
+  try {
+    datos = fusion;
+    guardarEn(localStorage, datos);
+  } finally {
+    aplicandoNube = false;
+  }
+  renderizar();
+  return true;
+}
+
+function adoptarNubePendiente() {
+  const remoto = nubeRemotoPendiente;
+  if (!remoto || !remoto.documento) return;
+  const fusion = migrar(remoto.documento);
+  aplicandoNube = true;
+  try {
+    datos = fusion;
+    guardarEn(localStorage, datos);
+  } finally {
+    aplicandoNube = false;
+  }
+  guardarBaseNube(remoto.documento, remoto.version, remoto.actualizadoEn);
+  nubeUltimoSync = remoto.actualizadoEn || '';
+  nubeDecision = null;
+  nubeRemotoPendiente = null;
+  nubeEstado = 'sincronizado';
+  nubeUltimoError = '';
+  nubeAutoPausado = false;
+  renderizar();
+  actualizarUiNube();
+  showToast('Datos de la nube cargados en este teléfono');
+}
+
+async function sincronizarNube(opciones = {}) {
+  if (!nubeConfig || !nubeSesion || modoDemo) return false;
+  if (nubeSincronizando) {
+    nubePendienteSync = true;
+    return false;
+  }
+
+  nubeSincronizando = true;
+  nubeEstado = 'sincronizando';
+  actualizarUiNube();
+
+  try {
+    const sesion = await asegurarSesionNube(nubeConfig, nubeSesion);
+    if (!sesion) {
+      guardarSesionNube(null);
+      nubeEstado = 'desconectado';
+      nubeAutoPausado = true;
+      nubeUltimoError = 'La sesión expiró. Vuelve a iniciar sesión; tus datos locales siguen aquí.';
+      actualizarUiNube();
+      if (opciones.avisar) showToast(nubeUltimoError);
+      return false;
+    }
+    if (sesion !== nubeSesion) guardarSesionNube(sesion);
+
+    let remoto = await descargarDocumentoNube(nubeConfig, sesion);
+    if (!remoto) {
+      throw new Error('No existe el documento compartido. Revisa que hayas ejecutado supabase/schema.sql.');
+    }
+
+    // Nube vacía (primer uso): subir lo local tal cual, con versión esperada.
+    if (remoto.documento === null) {
+      const fusion = migrar(datos);
+      const guardado = await guardarDocumentoNube(nubeConfig, sesion, fusion, remoto.version);
+      if (guardado.ok) {
+        guardarBaseNube(fusion, guardado.version, guardado.actualizadoEn);
+        nubeUltimoSync = guardado.actualizadoEn || '';
+        nubeDecision = null;
+        nubeRemotoPendiente = null;
+        nubeEstado = 'sincronizado';
+        nubeUltimoError = '';
+        nubeAutoPausado = false;
+        actualizarUiNube();
+        if (opciones.avisar) showToast('Datos sincronizados');
+        return true;
+      }
+      if (!guardado.documento) throw new Error('No se pudo guardar en la nube.');
+      remoto = { documento: guardado.documento, version: guardado.version, actualizadoEn: guardado.actualizadoEn };
+    }
+
+    // El local está vacío y la nube tiene datos: preguntar antes de adoptar.
+    if (remoto.documento && datosVaciosParaNube(datos) && !opciones.forzarSubida) {
+      nubeRemotoPendiente = remoto;
+      nubeDecision = 'adoptar';
+      nubeEstado = 'requiere-decision';
+      actualizarUiNube();
+      if (opciones.avisar) {
+        abrirDialogCuenta();
+        showToast('Elige si quieres usar los datos de la nube en este teléfono.');
+      }
+      return false;
+    }
+
+    // Fusión de tres vías con reintentos si otro teléfono escribe a la vez.
+    let fusionFinal = null;
+    let selloFinal = '';
+    const intentosMax = 3;
+
+    for (let intento = 0; intento < intentosMax; intento++) {
+      const fusion = fusionarDocumentos3(datos, remoto.documento, nubeBase);
+      const remotoNorm = migrar(remoto.documento);
+      if (JSON.stringify(fusion) === JSON.stringify(remotoNorm)) {
+        fusionFinal = fusion;
+        selloFinal = remoto.actualizadoEn || '';
+        guardarBaseNube(fusion, remoto.version, selloFinal);
+        break;
+      }
+
+      const guardado = await guardarDocumentoNube(nubeConfig, sesion, fusion, remoto.version);
+      if (guardado.ok) {
+        fusionFinal = fusion;
+        selloFinal = guardado.actualizadoEn || '';
+        guardarBaseNube(fusion, guardado.version, selloFinal);
+        break;
+      }
+
+      // Conflicto de versión: otro teléfono escribió entre la descarga y el RPC.
+      if (guardado.documento) {
+        remoto = { documento: guardado.documento, version: guardado.version, actualizadoEn: guardado.actualizadoEn };
+        continue;
+      }
+      remoto = await descargarDocumentoNube(nubeConfig, sesion);
+      if (!remoto || !remoto.documento) throw new Error('Conflicto de sincronización. Se reintentará.');
+    }
+
+    if (!fusionFinal) {
+      nubeEstado = 'error';
+      nubeUltimoError = 'Otro dispositivo está guardando a la vez. Se reintentará.';
+      actualizarUiNube();
+      return false;
+    }
+
+    const conflictosAntes = JSON.stringify(datos).includes('-conflicto-');
+    aplicarDocumentoNube(fusionFinal);
+    const hayConflictos = JSON.stringify(fusionFinal).includes('-conflicto-');
+
+    nubeUltimoSync = selloFinal;
+    nubeEstado = 'sincronizado';
+    nubeUltimoError = '';
+    nubeAutoPausado = false;
+    nubeDecision = null;
+    nubeRemotoPendiente = null;
+    actualizarUiNube();
+
+    if (opciones.avisar) {
+      showToast(hayConflictos && !conflictosAntes
+        ? 'Datos sincronizados. Se detectó una edición simultánea y se conservaron ambas versiones.'
+        : 'Datos sincronizados');
+    } else if (hayConflictos && !conflictosAntes) {
+      showToast('Se detectó una edición simultánea; se conservaron ambas versiones.');
+    }
+    return true;
+  } catch (err) {
+    const status = err.status;
+    if (status === 401) {
+      guardarSesionNube(null);
+      nubeEstado = 'desconectado';
+      nubeUltimoError = 'Tu sesión expiró. Vuelve a iniciar sesión; tus datos locales siguen aquí.';
+      nubeAutoPausado = true;
+    } else if (status === 403 || err.codigo === '42501') {
+      nubeEstado = 'error';
+      nubeUltimoError = 'Tu cuenta no está autorizada en este espacio (revisa clara_miembros).';
+      nubeAutoPausado = true;
+    } else {
+      nubeEstado = err.codigo === 'sin-conexion' ? 'sin-conexion' : 'error';
+      nubeUltimoError = err.message || 'Error de sincronización';
+    }
+    actualizarUiNube();
+    if (opciones.avisar) showToast(nubeUltimoError);
+    return false;
+  } finally {
+    nubeSincronizando = false;
+    actualizarUiNube();
+    if (nubePendienteSync) {
+      nubePendienteSync = false;
+      setTimeout(() => {
+        if (nubeConfig && nubeSesion && !modoDemo && !nubeAutoPausado && !nubeDecision) sincronizarNube();
+      }, 400);
+    }
+  }
+}
+
+function registrarEventosNube() {
+  const puedeAuto = () => nubeConfig && nubeSesion && !modoDemo && !nubeAutoPausado && !nubeDecision;
+
+  window.addEventListener('online', () => { if (puedeAuto()) sincronizarNube(); });
+  window.addEventListener('focus', () => { if (puedeAuto()) sincronizarNube(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && puedeAuto()) sincronizarNube();
+  });
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && puedeAuto()) sincronizarNube();
+  }, 25000);
+}
+
+async function iniciarNube() {
+  if (nubeIniciada) return;
+  nubeIniciada = true;
+  registrarEventosNube();
+
+  nubeConfig = await cargarConfigNube();
+  if (!nubeConfig) {
+    nubeEstado = 'sin-config';
+    actualizarUiNube();
+    return;
+  }
+  nubeSesion = leerSesionNube();
+  if (!nubeSesion) {
+    nubeEstado = 'desconectado';
+    actualizarUiNube();
+    return;
+  }
+  nubeDecision = null;
+  nubeRemotoPendiente = null;
+  nubeAutoPausado = false;
+  leerBaseNube();
+  await sincronizarNube();
+}
+
+function abrirDialogCuenta() {
+  const error = $('#cuenta-error');
+  if (error) error.textContent = '';
+  actualizarUiNube();
+  $('#cuenta-dialog').classList.remove('hidden');
+}
+
+function cerrarDialogCuenta() {
+  $('#cuenta-dialog').classList.add('hidden');
+}
+
+async function manejarLoginNube(e) {
+  e.preventDefault();
+  if (!nubeConfig) return;
+
+  const email = $('#cuenta-email').value.trim();
+  const password = $('#cuenta-password').value;
+  const errorEl = $('#cuenta-error');
+  if (errorEl) errorEl.textContent = '';
+
+  nubeEstado = 'sincronizando';
+  nubeSincronizando = true;
+  actualizarUiNube();
+
+  try {
+    const sesion = await iniciarSesionNube(nubeConfig, email, password);
+    guardarSesionNube(sesion);
+    nubeAutoPausado = false;
+    nubeDecision = null;
+    nubeRemotoPendiente = null;
+    leerBaseNube();
+    nubeSincronizando = false;
+    $('#cuenta-password').value = '';
+    const ok = await sincronizarNube({ avisar: true });
+    if (!ok && nubeEstado === 'error' && errorEl) errorEl.textContent = nubeUltimoError;
+  } catch (err) {
+    nubeSincronizando = false;
+    nubeEstado = 'desconectado';
+    if (errorEl) errorEl.textContent = err.message || 'No se pudo iniciar sesión.';
+    actualizarUiNube();
+  }
+}
+
+async function cerrarSesionNubeApp() {
+  await cerrarSesionNube(nubeConfig, nubeSesion?.accessToken);
+  guardarSesionNube(null);
+  nubeEstado = 'desconectado';
+  nubeUltimoSync = null;
+  nubeUltimoError = '';
+  nubeDecision = null;
+  nubeRemotoPendiente = null;
+  nubeAutoPausado = false;
+  actualizarUiNube();
+  showToast('Sesión cerrada. Los datos de este dispositivo se conservan.');
 }
 
 // ============================================================================
@@ -146,6 +586,7 @@ let editandoIngresoId = null;
 let editandoEgresoId = null;
 let editandoPendienteId = null;
 let editandoFondoId = null;
+let editandoMedidaId = null;
 let opcionesMenuTarget = null; // { id, tipo }
 let quickTipo = 'egreso';
 let quickCategoriaId = null;
@@ -224,6 +665,8 @@ function arrancarApp() {
   }
 
   actualizarEstadoRespaldo();
+
+  if (!modoDemo) iniciarNube();
 }
 
 function solicitarPersistencia() {
@@ -458,6 +901,9 @@ function renderizarDashboard(moneda) {
   // Resumen por persona del mes
   renderizarPersonas(moneda);
 
+  // Tarjeta del Plan 2027
+  renderizarPlanDashboard(moneda);
+
   // Gastos por categoría usando resumenPresupuestos
   const resumen = resumenPresupuestos(
     datos.egresos, mesActual, datos.categoriasEgresos, datos.presupuestos
@@ -483,8 +929,8 @@ function renderizarDashboard(moneda) {
         <div class="budget-item">
           <div class="budget-item-header">
             <div class="budget-item-name">
-              <span class="budget-item-dot" style="background-color:${r.categoriaColor}"></span>
-              ${r.categoriaNombre}
+              <span class="budget-item-dot" style="background-color:${escaparHTML(r.categoriaColor)}"></span>
+              ${escaparHTML(r.categoriaNombre)}
             </div>
             <div class="budget-item-amounts">
               <strong>${formatearMonto(r.gasto, moneda)}</strong>
@@ -500,7 +946,7 @@ function renderizarDashboard(moneda) {
               <span class="budget-item-remaining">${restanteTexto}</span>
             </div>
           ` : ''}
-          <button class="budget-item-edit" data-cat-id="${r.categoriaId}" aria-label="Editar presupuesto ${r.categoriaNombre}">✏️</button>
+          <button class="budget-item-edit" data-cat-id="${escaparHTML(r.categoriaId)}" aria-label="Editar presupuesto ${escaparHTML(r.categoriaNombre)}">✏️</button>
         </div>
       `;
     }).join('');
@@ -523,7 +969,7 @@ function renderizarDashboard(moneda) {
     upcomingList.innerHTML = pendientesProximos.map((p) => {
       const fechaTexto = p.fechaLimite ? formatearFecha(p.fechaLimite) : 'Sin fecha';
       return `<li>
-        <span>${p.titulo}</span>
+        <span>${escaparHTML(p.titulo)}</span>
         <span class="upcoming-date">${fechaTexto}</span>
       </li>`;
     }).join('');
@@ -546,7 +992,7 @@ function renderizarDashboard(moneda) {
       const catNombre = cat ? cat.nombre : '';
       const signo = esEgreso ? '−' : '+';
       return `<li>
-        <span>${p.nota || catNombre} · ${etiquetaPersona(p.persona)}</span>
+        <span>${escaparHTML(p.nota || catNombre)} · ${etiquetaPersona(p.persona)}</span>
         <span class="upcoming-amount ${esEgreso ? 'expense' : 'income'}">${signo}${formatearMonto(p.monto, moneda)}</span>
         <span class="upcoming-date">${formatearFecha(p.fecha)}</span>
       </li>`;
@@ -617,8 +1063,8 @@ function renderizarSemana(moneda, hoy) {
   } else {
     top.innerHTML = `<p class="week-subtitle">En qué se fue</p>` + r.topCategorias.map((c) => `
       <div class="week-top-row">
-        <span class="budget-item-dot" style="background-color:${c.color}"></span>
-        <span class="week-top-name">${c.nombre}</span>
+        <span class="budget-item-dot" style="background-color:${escaparHTML(c.color)}"></span>
+        <span class="week-top-name">${escaparHTML(c.nombre)}</span>
         <span class="week-top-amount">${formatearMonto(c.total, moneda)}</span>
       </div>
     `).join('');
@@ -666,7 +1112,7 @@ function renderizarIngresos(moneda) {
   // Llenar categorías del formulario
   const catSelect = $('#ingreso-categoria');
   catSelect.innerHTML = datos.categoriasIngresos.map((c) =>
-    `<option value="${c.id}">${c.nombre}</option>`
+    `<option value="${escaparHTML(c.id)}">${escaparHTML(c.nombre)}</option>`
   ).join('');
 
   // Llenar filtro de categorías
@@ -674,7 +1120,7 @@ function renderizarIngresos(moneda) {
   const valorActual = filtroSelect.value;
   filtroSelect.innerHTML = '<option value="">Todas las categorías</option>' +
     datos.categoriasIngresos.map((c) =>
-      `<option value="${c.id}">${c.nombre}</option>`
+      `<option value="${escaparHTML(c.id)}">${escaparHTML(c.nombre)}</option>`
     ).join('');
   filtroSelect.value = valorActual || '';
 
@@ -699,9 +1145,9 @@ function renderizarIngresos(moneda) {
         <li class="entry-item">
           <div class="entry-item-amount income">+${formatearMonto(ing.monto, moneda)}</div>
           <div class="entry-item-details">
-            <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${catNombre}</span>
+            <span class="entry-item-category" style="background-color:${escaparHTML(catColor)}22;color:${escaparHTML(catColor)}">${escaparHTML(catNombre)}</span>
             <span class="entry-item-persona persona-${persona}">${etiquetaPersona(persona)}</span>
-            ${ing.nota ? `<span class="entry-item-note">${ing.nota}</span>` : ''}
+            ${ing.nota ? `<span class="entry-item-note">${escaparHTML(ing.nota)}</span>` : ''}
             <span class="entry-item-date">${formatearFecha(ing.fecha)}</span>
           </div>
           <div class="entry-item-actions">
@@ -724,7 +1170,7 @@ function renderizarEgresos(moneda) {
   // Llenar categorías del formulario
   const catSelect = $('#egreso-categoria');
   catSelect.innerHTML = datos.categoriasEgresos.map((c) =>
-    `<option value="${c.id}">${c.nombre}</option>`
+    `<option value="${escaparHTML(c.id)}">${escaparHTML(c.nombre)}</option>`
   ).join('');
 
   // Llenar filtro de categorías
@@ -732,7 +1178,7 @@ function renderizarEgresos(moneda) {
   const valorActual = filtroSelect.value;
   filtroSelect.innerHTML = '<option value="">Todas las categorías</option>' +
     datos.categoriasEgresos.map((c) =>
-      `<option value="${c.id}">${c.nombre}</option>`
+      `<option value="${escaparHTML(c.id)}">${escaparHTML(c.nombre)}</option>`
     ).join('');
   filtroSelect.value = valorActual || '';
 
@@ -756,9 +1202,9 @@ function renderizarEgresos(moneda) {
         <li class="entry-item">
           <div class="entry-item-amount expense">−${formatearMonto(egr.monto, moneda)}</div>
           <div class="entry-item-details">
-            <span class="entry-item-category" style="background-color:${catColor}22;color:${catColor}">${catNombre}</span>
+            <span class="entry-item-category" style="background-color:${escaparHTML(catColor)}22;color:${escaparHTML(catColor)}">${escaparHTML(catNombre)}</span>
             <span class="entry-item-persona persona-${persona}">${etiquetaPersona(persona)}</span>
-            ${egr.nota ? `<span class="entry-item-note">${egr.nota}</span>` : ''}
+            ${egr.nota ? `<span class="entry-item-note">${escaparHTML(egr.nota)}</span>` : ''}
             <span class="entry-item-date">${formatearFecha(egr.fecha)}</span>
           </div>
           <div class="entry-item-actions">
@@ -776,6 +1222,12 @@ function renderizarEgresos(moneda) {
 
 function renderizarPendientes() {
   const hoy = hoyLocal();
+  const moneda = datos.configuracion.moneda;
+
+  // Nuevas secciones del Plan
+  renderizarPlanSeccion(moneda);
+  renderizarSalud();
+  renderizarViaje();
 
   // Filtrar
   let filtrados = datos.pendientes;
@@ -803,9 +1255,9 @@ function renderizarPendientes() {
             ${esPendiente ? '' : '✓'}
           </button>
           <div class="entry-item-details">
-            <span class="entry-item-note" style="font-size:var(--font-size-base);color:var(--color-text)">${p.titulo}</span>
+            <span class="entry-item-note" style="font-size:var(--font-size-base);color:var(--color-text)">${escaparHTML(p.titulo)}</span>
             <span class="entry-item-date">${fechaTexto}</span>
-            ${p.nota ? `<span class="entry-item-note">${p.nota}</span>` : ''}
+            ${p.nota ? `<span class="entry-item-note">${escaparHTML(p.nota)}</span>` : ''}
           </div>
           <div class="entry-item-actions">
             <button class="btn-icon" data-pendiente-menu="${p.id}" aria-label="Opciones">⋮</button>
@@ -1000,9 +1452,311 @@ function confirmarEliminarFondo(id) {
   $('#confirm-dialog').classList.remove('hidden');
   window._confirmCallback = () => {
     datos.fondos = (datos.fondos || []).filter((f) => f.id !== id);
+    registrarEliminado('fondo', id);
     guardar(datos);
     renderizar();
     showToast('Fondo eliminado');
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Plan 2027, salud y checklist del viaje
+// ---------------------------------------------------------------------------
+
+function registrarEliminado(tipo, id) {
+  datos.eliminados = datos.eliminados || [];
+  datos.eliminados.push({ id, tipo, eliminadoEn: new Date().toISOString() });
+}
+
+function barraHTML(porcentaje) {
+  const pct = Math.max(0, Math.min(100, Number(porcentaje) || 0));
+  return `<div class="budget-bar-container"><div class="budget-bar ok" style="width:${pct}%"></div></div>`;
+}
+
+function htmlPlanCard(r, moneda) {
+  const fondo = r.fondo;
+  const bloqueAhorro = r.metaAhorro ? `
+    <div class="plan-fila">
+      <div class="plan-fila-head">
+        <span>Ahorro de ${escaparHTML(nombreMes(mesActual)).toLowerCase()}</span>
+        <strong>${r.porcentajeAhorro}%</strong>
+      </div>
+      ${barraHTML(r.porcentajeAhorro)}
+      <p class="plan-detalle">${formatearMonto(r.ahorroMes, moneda)} de ${formatearMonto(r.metaAhorro, moneda)}${r.completoMes ? ' · meta del mes cumplida' : ''}</p>
+    </div>` : `<p class="plan-detalle">Sin meta de ahorro definida para ${escaparHTML(nombreMes(mesActual)).toLowerCase()}.</p>`;
+
+  const bloqueFondo = fondo ? `
+    <div class="plan-fila">
+      <div class="plan-fila-head"><span>${escaparHTML(fondo.nombre)}</span><strong>${fondo.porcentaje}%</strong></div>
+      ${barraHTML(fondo.porcentaje)}
+      <p class="plan-detalle">${formatearMonto(fondo.actual, moneda)} de ${formatearMonto(fondo.objetivo, moneda)} · ${fondo.completo ? '¡meta cumplida!' : 'faltan ' + formatearMonto(fondo.faltante, moneda)}</p>
+    </div>` : '';
+
+  return `${bloqueAhorro}${bloqueFondo}`;
+}
+
+function renderizarPlanDashboard(moneda) {
+  const cont = $('#plan-dashboard');
+  if (!cont) return;
+  const r = resumenPlan(datos, mesActual, hoyLocal());
+  if (!r) {
+    cont.classList.add('hidden');
+    cont.innerHTML = '';
+    return;
+  }
+  cont.classList.remove('hidden');
+  cont.innerHTML = `
+    <div class="section-header">
+      <h3>${escaparHTML(r.nombre)}</h3>
+      <button type="button" class="btn btn-link" data-goto="pendientes">Ver plan</button>
+    </div>
+    <div class="plan-card plan-card-compacta">${htmlPlanCard(r, moneda)}</div>
+  `;
+}
+
+function renderizarPlanSeccion(moneda) {
+  const cont = $('#plan-seccion');
+  if (!cont) return;
+  const r = resumenPlan(datos, mesActual, hoyLocal());
+  if (!r) {
+    cont.innerHTML = `<div class="plan-card"><p class="plan-detalle">No hay un plan activo. Importa la semilla <code>semilla/plan-2027.json</code> para activar el Plan 2027.</p></div>`;
+    return;
+  }
+  const tramos = (datos.plan.metas || []).map((m) => {
+    const fecha = new Date(m.desde + 'T12:00:00');
+    const etiqueta = fecha.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
+    return `${etiqueta}: ${formatearMonto(m.monto, moneda)}`;
+  }).join(' · ');
+
+  cont.innerHTML = `
+    <div class="section-header"><h3>${escaparHTML(r.nombre)}</h3></div>
+    <div class="plan-card">
+      ${htmlPlanCard(r, moneda)}
+      <p class="plan-tramos">Metas mensuales de ahorro: ${tramos || '—'}</p>
+      <p class="plan-nota">El ahorro del mes se calcula con los egresos registrados en la categoría del fondo (por ejemplo, «Ahorro Japón»).</p>
+    </div>
+  `;
+}
+
+function formatearKg(gr) {
+  return (gr / 1000).toFixed(1).replace('.', ',') + ' kg';
+}
+
+function formatearDeltaKg(gr) {
+  const kg = gr / 1000;
+  const signo = kg > 0 ? '+' : kg < 0 ? '−' : '';
+  return `${signo}${Math.abs(kg).toFixed(1).replace('.', ',')} kg`;
+}
+
+function renderizarSalud() {
+  const resumen = $('#salud-resumen');
+  const lista = $('#medidas-list');
+  const vacio = $('#medidas-empty');
+  if (!resumen || !lista || !vacio) return;
+
+  resumen.innerHTML = ['el', 'ella'].map((persona) => {
+    const p = calcularProgresoMedidas(datos.medidas || [], persona);
+    const nombre = persona === 'el' ? 'Él' : 'Ella';
+    if (p.registros === 0) {
+      return `<div class="salud-card persona-${persona}"><strong>${nombre}</strong><span class="salud-sin">Sin registros</span></div>`;
+    }
+    const peso = p.pesoActualGr !== null
+      ? `<b>${formatearKg(p.pesoActualGr)}</b>${p.cambioPesoGr !== null ? ` <span class="salud-cambio">(${formatearDeltaKg(p.cambioPesoGr)} desde el inicio)</span>` : ''}`
+      : '—';
+    const cintura = p.cinturaActualCm !== null
+      ? `<b>${String(p.cinturaActualCm).replace('.', ',')} cm</b>${p.cambioCinturaCm !== null ? ` <span class="salud-cambio">(${p.cambioCinturaCm > 0 ? '+' : ''}${String(p.cambioCinturaCm).replace('.', ',')} cm)</span>` : ''}`
+      : '—';
+    return `<div class="salud-card persona-${persona}">
+      <strong>${nombre}</strong>
+      <span>Peso: ${peso}</span>
+      <span>Cintura: ${cintura}</span>
+    </div>`;
+  }).join('');
+
+  const medidas = [...(datos.medidas || [])].sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
+  if (medidas.length === 0) {
+    lista.innerHTML = '';
+    vacio.classList.remove('hidden');
+    return;
+  }
+  vacio.classList.add('hidden');
+  lista.innerHTML = medidas.map((m) => {
+    const persona = m.persona === 'ella' ? 'ella' : 'el';
+    const nombre = persona === 'el' ? 'Él' : 'Ella';
+    const partes = [];
+    if (typeof m.pesoGr === 'number') partes.push(formatearKg(m.pesoGr));
+    if (typeof m.cinturaCm === 'number') partes.push('cintura ' + String(m.cinturaCm).replace('.', ',') + ' cm');
+    return `<li class="entry-item">
+      <div class="entry-item-details">
+        <span class="entry-item-persona persona-${persona}">${nombre}</span>
+        <span class="entry-item-note">${partes.join(' · ')}</span>
+        <span class="entry-item-date">${formatearFecha(m.fecha)}${m.nota ? ' · ' + escaparHTML(m.nota) : ''}</span>
+      </div>
+      <div class="entry-item-actions">
+        <button type="button" class="btn-icon" data-medida-edit="${m.id}" aria-label="Editar medida">✏️</button>
+        <button type="button" class="btn-icon" data-medida-delete="${m.id}" aria-label="Eliminar medida">🗑️</button>
+      </div>
+    </li>`;
+  }).join('');
+}
+
+function parsearNumero(texto) {
+  const limpio = String(texto || '').trim().replace(',', '.');
+  if (!limpio) return null;
+  const n = Number(limpio);
+  return Number.isFinite(n) ? n : null;
+}
+
+function abrirFormMedida(editId = null) {
+  const form = $('#medida-form');
+  if (editId) {
+    const m = (datos.medidas || []).find((x) => x.id === editId);
+    if (!m) return;
+    editandoMedidaId = editId;
+    $('#medida-id').value = m.id;
+    $('#medida-fecha').value = m.fecha;
+    $('#medida-persona').value = m.persona === 'ella' ? 'ella' : 'el';
+    $('#medida-peso').value = typeof m.pesoGr === 'number' ? String(m.pesoGr / 1000) : '';
+    $('#medida-cintura').value = typeof m.cinturaCm === 'number' ? String(m.cinturaCm) : '';
+    $('#medida-nota').value = m.nota || '';
+  } else {
+    editandoMedidaId = null;
+    $('#medida-id').value = '';
+    $('#medida-fecha').value = hoyLocal();
+    $('#medida-persona').value = 'el';
+    $('#medida-peso').value = '';
+    $('#medida-cintura').value = '';
+    $('#medida-nota').value = '';
+  }
+  form.classList.remove('hidden');
+  $('#medida-peso').focus();
+}
+
+function manejarFormMedida(e) {
+  e.preventDefault();
+  const fecha = $('#medida-fecha').value;
+  const persona = $('#medida-persona').value;
+  const pesoTexto = $('#medida-peso').value.trim();
+  const cinturaTexto = $('#medida-cintura').value.trim();
+  const nota = $('#medida-nota').value.trim();
+
+  const pesoKg = pesoTexto === '' ? null : parsearNumero(pesoTexto);
+  if (pesoTexto !== '' && (pesoKg === null || pesoKg <= 0)) { showToast('El peso no es válido.'); return; }
+  const cinturaCm = cinturaTexto === '' ? null : parsearNumero(cinturaTexto);
+  if (cinturaTexto !== '' && (cinturaCm === null || cinturaCm <= 0)) { showToast('La cintura no es válida.'); return; }
+  if (pesoKg === null && cinturaCm === null) { showToast('Escribe al menos peso o cintura.'); return; }
+
+  const pesoGr = pesoKg === null ? null : Math.round(pesoKg * 1000);
+
+  try {
+    if (editandoMedidaId) {
+      const idx = (datos.medidas || []).findIndex((m) => m.id === editandoMedidaId);
+      if (idx === -1) return;
+      datos.medidas[idx] = {
+        ...datos.medidas[idx],
+        fecha,
+        persona: persona === 'ella' ? 'ella' : 'el',
+        pesoGr,
+        cinturaCm,
+        nota,
+        actualizadoEn: new Date().toISOString(),
+      };
+      showToast('Medida actualizada');
+    } else {
+      datos.medidas = datos.medidas || [];
+      datos.medidas.push(crearMedida({ fecha, persona, pesoGr, cinturaCm, nota }));
+      showToast('Medida registrada');
+    }
+  } catch (err) {
+    showToast(err.message);
+    return;
+  }
+
+  guardar(datos);
+  $('#medida-form').classList.add('hidden');
+  editandoMedidaId = null;
+  renderizar();
+}
+
+function confirmarEliminarMedida(id) {
+  const m = (datos.medidas || []).find((x) => x.id === id);
+  if (!m) return;
+  $('#confirm-title').textContent = '¿Eliminar el registro?';
+  $('#confirm-message').textContent = `Se eliminará el registro de ${m.fecha}.`;
+  $('#confirm-dialog').classList.remove('hidden');
+  window._confirmCallback = () => {
+    datos.medidas = (datos.medidas || []).filter((x) => x.id !== id);
+    registrarEliminado('medida', id);
+    guardar(datos);
+    renderizar();
+    showToast('Registro eliminado');
+  };
+}
+
+function renderizarViaje() {
+  const lista = $('#viaje-list');
+  const progreso = $('#viaje-progreso');
+  if (!lista || !progreso) return;
+
+  const items = [...(datos.viaje || [])].sort((a, b) => (
+    Number(a.hecho) - Number(b.hecho) || String(a.creadoEn || '').localeCompare(String(b.creadoEn || ''))
+  ));
+  const r = resumenViaje(datos.viaje || []);
+  progreso.textContent = `${r.hechos} de ${r.total} listos · ${r.porcentaje}%`;
+
+  lista.innerHTML = items.map((v) => `
+    <li class="entry-item viaje-item ${v.hecho ? 'completed' : ''}">
+      <button type="button" class="entry-item-checkbox ${v.hecho ? 'checked' : ''}"
+              data-viaje-check="${v.id}"
+              aria-label="${v.hecho ? 'Marcar como pendiente' : 'Marcar como hecho'}">
+        ${v.hecho ? '✓' : ''}
+      </button>
+      <div class="entry-item-details">
+        <span class="entry-item-note viaje-texto">${escaparHTML(v.texto)}</span>
+      </div>
+      <div class="entry-item-actions">
+        <button type="button" class="btn-icon" data-viaje-delete="${v.id}" aria-label="Eliminar pendiente del viaje">🗑️</button>
+      </div>
+    </li>
+  `).join('');
+}
+
+function manejarNuevoViaje(e) {
+  e.preventDefault();
+  const input = $('#viaje-input');
+  try {
+    datos.viaje = datos.viaje || [];
+    datos.viaje.push(crearItemViaje({ texto: input.value }));
+  } catch (err) {
+    showToast(err.message);
+    return;
+  }
+  input.value = '';
+  guardar(datos);
+  renderizar();
+}
+
+function alternarViaje(id) {
+  const item = (datos.viaje || []).find((v) => v.id === id);
+  if (!item) return;
+  item.hecho = !item.hecho;
+  item.actualizadoEn = new Date().toISOString();
+  guardar(datos);
+  renderizar();
+}
+
+function confirmarEliminarViaje(id) {
+  const item = (datos.viaje || []).find((v) => v.id === id);
+  if (!item) return;
+  $('#confirm-title').textContent = '¿Eliminar del checklist?';
+  $('#confirm-message').textContent = `Se eliminará «${item.texto}».`;
+  $('#confirm-dialog').classList.remove('hidden');
+  window._confirmCallback = () => {
+    datos.viaje = (datos.viaje || []).filter((v) => v.id !== id);
+    registrarEliminado('viaje', id);
+    guardar(datos);
+    renderizar();
+    showToast('Elemento eliminado');
   };
 }
 
@@ -1078,6 +1832,7 @@ function confirmarEliminarRegla(id) {
   $('#confirm-dialog').classList.remove('hidden');
   window._confirmCallback = () => {
     datos.reglasRecurrentes = (datos.reglasRecurrentes || []).filter((r) => r.id !== id);
+    registrarEliminado('regla', id);
     guardar(datos);
     renderizarListaReglas();
     renderizar();
@@ -1200,6 +1955,9 @@ function conectarEventos() {
   $('#egreso-form').addEventListener('submit', (e) => manejarFormEgreso(e));
   $('#pendiente-form').addEventListener('submit', (e) => manejarFormPendiente(e));
   $('#fondo-form').addEventListener('submit', (e) => manejarFormFondo(e));
+  $('#add-medida-btn').addEventListener('click', () => abrirFormMedida());
+  $('#medida-form').addEventListener('submit', manejarFormMedida);
+  $('#viaje-form').addEventListener('submit', manejarNuevoViaje);
 
   // Movimientos recurrentes: administrar
   $('#recurrentes-manage-btn').addEventListener('click', abrirDialogRecurrentes);
@@ -1273,6 +2031,37 @@ function conectarEventos() {
       return;
     }
 
+    // Botones "Ver ..." dinámicos (dashboard y plan)
+    const goto = e.target.closest('[data-goto]');
+    if (goto) {
+      cambiarVista(goto.dataset.goto);
+      return;
+    }
+
+    // Salud: editar / eliminar medida
+    const medidaEdit = e.target.closest('[data-medida-edit]');
+    if (medidaEdit) {
+      abrirFormMedida(medidaEdit.dataset.medidaEdit);
+      return;
+    }
+    const medidaDelete = e.target.closest('[data-medida-delete]');
+    if (medidaDelete) {
+      confirmarEliminarMedida(medidaDelete.dataset.medidaDelete);
+      return;
+    }
+
+    // Viaje: marcar / eliminar
+    const viajeCheck = e.target.closest('[data-viaje-check]');
+    if (viajeCheck) {
+      alternarViaje(viajeCheck.dataset.viajeCheck);
+      return;
+    }
+    const viajeDelete = e.target.closest('[data-viaje-delete]');
+    if (viajeDelete) {
+      confirmarEliminarViaje(viajeDelete.dataset.viajeDelete);
+      return;
+    }
+
     // Cerrar menús al hacer clic fuera
     if (!e.target.closest('.options-menu') && !e.target.closest('.settings-menu')) {
       cerrarOpcionesMenu();
@@ -1303,8 +2092,9 @@ function conectarEventos() {
   // Diálogo de confirmación
   $('#confirm-yes').addEventListener('click', () => {
     if (window._confirmCallback) {
-      window._confirmCallback();
+      const callback = window._confirmCallback;
       window._confirmCallback = null;
+      callback();
     }
     cerrarDialogConfirmacion();
   });
@@ -1332,6 +2122,7 @@ function conectarEventos() {
     } else {
       datos.presupuestos[catId] = centavos;
     }
+    datos.presupuestosActualizadoEn = new Date().toISOString();
 
     guardar(datos);
     cerrarDialogPresupuesto();
@@ -1355,7 +2146,8 @@ function conectarEventos() {
       const action = item.dataset.action;
       cerrarSettingsMenu();
 
-      if (action === 'moneda') cambiarMoneda();
+      if (action === 'cuenta') abrirDialogCuenta();
+      else if (action === 'moneda') cambiarMoneda();
       else if (action === 'tema') cambiarTema();
       else if (action === 'exportar') exportarDatos();
       else if (action === 'exportar-csv') exportarCSV();
@@ -1380,6 +2172,19 @@ function conectarEventos() {
   // Salir del modo ejemplo
   $('#demo-start').addEventListener('click', empezarDatosReales);
 
+  // Cuenta y nube
+  $('#cuenta-form').addEventListener('submit', manejarLoginNube);
+  $('#cuenta-cancel').addEventListener('click', cerrarDialogCuenta);
+  $('#cuenta-cerrar').addEventListener('click', cerrarDialogCuenta);
+  $('#cuenta-cerrar2').addEventListener('click', cerrarDialogCuenta);
+  $('#cuenta-sync').addEventListener('click', () => sincronizarNube({ avisar: true }));
+  $('#cuenta-logout').addEventListener('click', cerrarSesionNubeApp);
+  $('#cuenta-adoptar').addEventListener('click', adoptarNubePendiente);
+  $('#cuenta-decision-cancel').addEventListener('click', cerrarDialogCuenta);
+  $('#cuenta-decision-logout').addEventListener('click', cerrarSesionNubeApp);
+  $('#cuenta-dialog').addEventListener('click', (e) => {
+    if (e.target.id === 'cuenta-dialog') cerrarDialogCuenta();
+  });
 
   // Importar archivo: el manejador se conecta una sola vez en init()
   // para que funcione también durante la recuperación.
@@ -1410,6 +2215,7 @@ function conectarEventos() {
       cerrarDialogoExportar();
       cerrarDialogoVerificacion();
       cerrarDialogRecurrentes();
+      cerrarDialogCuenta();
       cerrarQuick();
     }
   });
@@ -1458,8 +2264,8 @@ function actualizarQuick() {
 
   $('#quick-chips').innerHTML = frecuentes.map((c) => `
     <button type="button" class="chip ${c.id === quickCategoriaId ? 'active' : ''}"
-            data-quick-cat="${c.id}" aria-pressed="${c.id === quickCategoriaId}">
-      ${c.nombre}
+            data-quick-cat="${escaparHTML(c.id)}" aria-pressed="${c.id === quickCategoriaId}">
+      ${escaparHTML(c.nombre)}
     </button>
   `).join('');
 
@@ -1888,8 +2694,10 @@ function confirmarEliminar(tipo, id) {
   window._confirmCallback = () => {
     if (tipo === 'ingreso') {
       datos.ingresos = datos.ingresos.filter((i) => i.id !== id);
+      registrarEliminado('ingreso', id);
     } else if (tipo === 'egreso') {
       datos.egresos = datos.egresos.filter((e) => e.id !== id);
+      registrarEliminado('egreso', id);
     }
     guardar(datos);
     showToast(`${tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} eliminado`);
@@ -1904,6 +2712,7 @@ function confirmarEliminarPendiente(id) {
 
   window._confirmCallback = () => {
     datos.pendientes = datos.pendientes.filter((p) => p.id !== id);
+    registrarEliminado('pendiente', id);
     guardar(datos);
     showToast('Pendiente eliminado');
     renderizar();
@@ -2035,6 +2844,7 @@ function cambiarMoneda() {
 
   if (nueva && monedas.includes(nueva.trim())) {
     datos.configuracion.moneda = nueva.trim();
+    datos.configuracion.actualizadoEn = new Date().toISOString();
     guardar(datos);
     renderizar();
     showToast(`Moneda cambiada a ${nueva.trim()}`);
@@ -2053,6 +2863,7 @@ function cambiarTema() {
 
   if (nuevo && temas.includes(nuevo.trim().toLowerCase())) {
     datos.configuracion.tema = nuevo.trim().toLowerCase();
+    datos.configuracion.actualizadoEn = new Date().toISOString();
     guardar(datos);
     aplicarTema(datos.configuracion.tema);
     showToast(`Tema cambiado a ${datos.configuracion.tema}`);
@@ -2286,6 +3097,7 @@ function empezarDatosReales() {
   actualizarEstadoRespaldo();
   cambiarVista('dashboard');
   showToast('Listo. Ahora registra tus movimientos.');
+  iniciarNube();
 }
 
 function importarArchivo(file) {
@@ -2327,9 +3139,12 @@ function importarArchivo(file) {
 
         window._confirmCallback = () => {
           datos = migrar(importado);
+          datos.eliminados = [];
+          datos.reemplazadoEn = new Date().toISOString();
           guardar(datos);
           renderizar();
           showToast('Datos reemplazados');
+          programarSincronizacion();
         };
       } else {
         // Fusionar

@@ -10,6 +10,9 @@ import {
   calcularFondos,
   contarRegistros,
   generarCSV,
+  resumenPlan,
+  resumenViaje,
+  metaAhorroDelMes,
 } from '../core.js';
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -22,7 +25,7 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
   assert.equal(r.verificado, true);
 
   const d = r.datos;
-  assert.equal(d.version, 2);
+  assert.equal(d.version, 3);
   assert.equal(validarDatosGuardados(d).valido, true);
   assert.equal(d.ingresos.length, 0);
   assert.equal(d.egresos.length, 0);
@@ -59,6 +62,25 @@ test('semilla Plan 2027: respaldo íntegro, presupuestos y fondo coherentes', as
   assert.equal(fondo.fechaObjetivo, '2028-05-15');
   assert.equal(fondo.mesesRestantes, 17);
   assert.equal(fondo.sugeridoMensual, 676471);
+
+  // Plan 2027 ligado al Fondo Japón: enero $4,000; feb-mar $6,000; abril+ $7,000.
+  assert.ok(d.plan);
+  assert.equal(d.plan.fondoId, 'fondo-japon');
+  assert.equal(metaAhorroDelMes(d.plan, '2026-12'), null);
+  assert.equal(metaAhorroDelMes(d.plan, '2027-01'), 400000);
+  assert.equal(metaAhorroDelMes(d.plan, '2027-03'), 600000);
+  assert.equal(metaAhorroDelMes(d.plan, '2027-04'), 700000);
+  assert.equal(metaAhorroDelMes(d.plan, '2028-05'), 700000);
+  const rp = resumenPlan(d, '2027-01', '2026-12-28');
+  assert.equal(rp.metaAhorro, 400000);
+  assert.equal(rp.ahorroMes, 0);
+  assert.equal(rp.porcentajeAhorro, 0);
+  assert.equal(rp.fondo.id, 'fondo-japon');
+
+  // Checklist del viaje: 18 items, 4 ya hechos.
+  assert.equal(d.viaje.length, 18);
+  assert.equal(d.viaje.filter((v) => v.hecho).length, 4);
+  assert.equal(resumenViaje(d.viaje).porcentaje, 22);
 
   // Seis pendientes con las compuertas del plan.
   assert.equal(d.pendientes.length, 6);

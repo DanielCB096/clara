@@ -1912,3 +1912,111 @@ body {
   .form-row { grid-template-columns: 1fr; }
   .nav-tab { font-size: 0.68rem; }
 }
+
+/* ----------------------------------------------------------------- */
+/* Plan 2027, salud y checklist del viaje                            */
+/* ----------------------------------------------------------------- */
+
+.plan-dashboard-section,
+.plan-seccion {
+  margin-bottom: var(--spacing-lg);
+}
+.plan-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+.plan-card-compacta {
+  gap: var(--spacing-sm);
+}
+.plan-fila {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plan-fila-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+}
+.plan-fila-head strong {
+  color: var(--color-primary);
+  font-size: var(--font-size-base);
+}
+.plan-detalle,
+.plan-tramos,
+.plan-nota {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+.plan-nota { font-style: italic; }
+
+.plan-bloque {
+  margin-bottom: var(--spacing-xl);
+}
+.plan-bloque h3,
+.plan-pendientes-header h3 {
+  font-size: var(--font-size-base);
+}
+
+.salud-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+}
+.salud-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  border-radius: var(--radius-md);
+  padding: var(--spacing-sm) var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.salud-card strong { color: var(--color-text); font-size: var(--font-size-sm); }
+.salud-card.persona-el { border-top: 3px solid #1565c0; }
+.salud-card.persona-ella { border-top: 3px solid #ad1457; }
+.salud-card b { color: var(--color-text); }
+.salud-sin { font-style: italic; }
+.salud-cambio { color: var(--color-primary); }
+
+.viaje-progreso {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.viaje-add-form {
+  display: flex;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+}
+.viaje-add-form input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.35));
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+.viaje-item .viaje-texto { font-size: var(--font-size-sm); color: var(--color-text); }
+.viaje-item.completed .viaje-texto { text-decoration: line-through; color: var(--color-text-secondary); }
+.viaje-item.completed .entry-item-checkbox { opacity: 0.8; }
+
+#cuenta-error { min-height: 1.2em; }
+#cuenta-dialog code,
+.plan-card code {
+  word-break: break-word;
+}

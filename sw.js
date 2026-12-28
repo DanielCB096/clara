@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'clara-shell-v11';
+﻿const CACHE_NAME = 'clara-shell-v13';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const APP_SHELL = [
   './styles.css',
   './core.js',
   './storage.js',
+  './cloud.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
@@ -35,6 +36,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+
+  // La configuración de la nube se lee siempre de la red (no se cachea).
+  if (url.pathname.endsWith('/cloud-config.json')) return;
 
   if (request.mode === 'navigate') {
     // La navegaciÃ³n tambiÃ©n sale de la cachÃ©: la app siempre carga un shell

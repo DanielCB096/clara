@@ -22,6 +22,37 @@ el teléfono o la computadora donde se usa.
 - Funciona **sin conexión** después de la primera visita, con aviso de nueva versión.
 - Modo claro/oscuro e interfaz en español.
 
+## Plan en pareja y nube opcional (v2.1.0)
+
+- **Pestaña Plan** (antes Pendientes) con tres bloques:
+  - **Plan 2027:** meta de ahorro del mes según los tramos del plan (enero
+    $4,000; febrero-marzo $6,000; desde abril $7,000), ahorro real del mes y
+    avance del Fondo Japón. También aparece como tarjeta en el dashboard.
+  - **Peso y medidas:** registros de peso (kg) y cintura (cm) para Él y Ella,
+    con resumen de peso/cintura actual y cambio desde el primer registro.
+  - **Checklist del viaje:** lista marcable con progreso (18 elementos en la
+    semilla); se pueden agregar y eliminar propios.
+- **Cuentas y datos compartidos (opcional):** Configuración → **Cuenta y
+  sincronización**. Con un proyecto gratuito de Supabase, cada uno inicia
+  sesión con su correo y los dos comparten el mismo documento (movimientos,
+  fondos, plan, salud, viaje). Si no hay `cloud-config.json`, la app sigue
+  siendo 100 % local. Guía paso a paso: [`docs/nube-cuentas.md`](docs/nube-cuentas.md)
+  y [`supabase/schema.sql`](supabase/schema.sql).
+- **Sincronización sin servidor propio:** la app baja el documento y su versión,
+  fusiona en **tres vías** (base = última copia sincronizada) y guarda con una
+  **RPC condicional** (`guardar_clara_doc`); si otro teléfono escribió antes,
+  reintenta. Los conflictos del mismo registro se conservan marcados
+  (`-conflicto-…`) en vez de perderse; los borrados viajan como tombstones
+  persistentes. Sin conexión sigue guardando local y reintenta al volver
+  internet, al enfocar la app y cada 25 s. Si el teléfono está vacío y la nube
+  tiene datos, pregunta antes de adoptarlos.
+- **Pendiente anotado para la siguiente iteración:** botones **Abonar /
+  Retirar** directos en cada fondo como movimientos propios, sin generar
+  egresos ficticios (hoy el fondo sube al registrar un egreso en su categoría
+  vinculada). Ver [`docs/backlog-iteraciones.md`](docs/backlog-iteraciones.md) y
+  el diseño acordado con las IAs en
+  [`docs/consulta-ias-nube-2026-12-28.md`](docs/consulta-ias-nube-2026-12-28.md).
+
 ## Edición Pareja — Plan 2027 (v2.0.0)
 
 Esta versión agrega lo necesario para llevar las finanzas de la pareja y el plan
@@ -122,8 +153,11 @@ teléfono.
 - `sw.js`: caché offline.
 - `offline.html`: respaldo si aún no hay caché.
 - `manifest.webmanifest`: instalación y metadatos PWA.
-- `tests/`: 110 pruebas de la lógica, el almacenamiento, la recuperación, los respaldos, el cierre semanal, personas, fondos, reglas de egreso, CSV y la semilla.
-- `semilla/plan-2027.json`: respaldo verificable con categorías, presupuestos, reglas, Fondo Japón y pendientes del plan.
+- `cloud.js`: cliente mínimo de Supabase Auth + PostgREST para la nube opcional (sin SDK).
+- `cloud-config.json`: URL y clave pública (`anon`) del proyecto Supabase; vacío = modo local.
+- `supabase/schema.sql`: tablas, RLS y lista de miembros para la nube.
+- `tests/`: pruebas de la lógica, el almacenamiento, la recuperación, los respaldos, el cierre semanal, personas, fondos, reglas de egreso, CSV, la semilla, plan/salud/viaje, fusión en la nube y cliente de nube.
+- `semilla/plan-2027.json`: respaldo verificable con categorías, presupuestos, reglas, Fondo Japón, Plan 2027, checklist del viaje y pendientes.
 - `scripts/generar-semilla-plan-2027.mjs`: regenera la semilla.
 
 ## Roadmap
@@ -144,7 +178,8 @@ El diseño del service worker está en [`docs/service-worker.md`](docs/service-w
 
 ## Estado
 
-Versión **2.0.0** (edición pareja, esquema v2). Incluye lo de 1.5.1 más persona
-en movimientos, egresos recurrentes administrables, fondos vinculados a
-categoría, exportación CSV y la semilla del Plan 2027. Producto independiente del
-catálogo SistemaMaestro; no forma parte del núcleo de POSale ni de Centro Fit.
+Versión **2.1.0** (edición pareja, esquema v3). Incluye lo de 2.0.0 más la
+pestaña Plan (metas de ahorro, peso/medidas y checklist del viaje) y la nube
+opcional con cuentas para compartir datos entre los dos (Supabase + Netlify; ver
+`docs/nube-cuentas.md`). Producto independiente del catálogo SistemaMaestro; no
+forma parte del núcleo de POSale ni de Centro Fit.

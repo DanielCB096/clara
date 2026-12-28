@@ -12,10 +12,10 @@
   },
   "checksum": {
     "algoritmo": "SHA-256",
-    "valor": "b3ba7b1db9c3438256a72503a46b901b45378e6cbbb3b9f4145be622f7b1d0b9"
+    "valor": "cda80a8597a792072d4c1ee8ebefaf394186934cdd25c57557733ee10e90b7b1"
   },
   "datos": {
-    "version": 2,
+    "version": 3,
     "configuracion": {
       "moneda": "MXN",
       "tema": "auto",
@@ -402,6 +402,160 @@
         "creadoEn": "2026-12-28T18:00:00.000Z",
         "actualizadoEn": "2026-12-28T18:00:00.000Z"
       }
-    ]
+    ],
+    "plan": {
+      "id": "plan-2027",
+      "nombre": "Plan 2027",
+      "fondoId": "fondo-japon",
+      "metas": [
+        {
+          "desde": "2027-01-01",
+          "monto": 400000
+        },
+        {
+          "desde": "2027-02-01",
+          "monto": 600000
+        },
+        {
+          "desde": "2027-04-01",
+          "monto": 700000
+        }
+      ],
+      "activo": true,
+      "creadoEn": "2026-12-28T18:00:00.000Z",
+      "actualizadoEn": "2026-12-28T18:00:00.000Z"
+    },
+    "medidas": [],
+    "viaje": [
+      {
+        "id": "viaje-01",
+        "texto": "Pasaportes vigentes (mínimo 6 meses después del viaje)",
+        "hecho": true,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-02",
+        "texto": "Visas de EE. UU. vigentes (si el vuelo hace escala en EE. UU.)",
+        "hecho": true,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-03",
+        "texto": "Cuenta Japón creada y transferencia automática programada",
+        "hecho": true,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-04",
+        "texto": "Presupuesto del viaje aprobado (techo $158,000 / base $131,500)",
+        "hecho": true,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-05",
+        "texto": "Auditar gastos de enero y ajustar topes",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-06",
+        "texto": "Compuerta 1 (31-mar-2027): revisar ahorro y decidir seguir o ajustar",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-07",
+        "texto": "Fijar días del viaje (30-sep-2027): 9-10 base o 12",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-08",
+        "texto": "Comprar vuelos may-jun 2028 (≤$34,000 pp; el fondo los cubre)",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-09",
+        "texto": "Reservar hoteles con cancelación gratuita (feb-abr 2028)",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-10",
+        "texto": "Contratar seguro de viaje (gastos médicos + cancelación) antes de pagar vuelos",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-11",
+        "texto": "Comprar eSIM o Pocket WiFi",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-12",
+        "texto": "Revisar requisitos JESTA (prevista para 2028) y vigencia de pasaportes",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-13",
+        "texto": "Llevar tarjeta sin comisión por tipo de cambio y avisar al banco",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-14",
+        "texto": "Practicar caminatas de 8-10 km (él y ella)",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-15",
+        "texto": "Probar zapatos de caminata nuevos antes del viaje",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-16",
+        "texto": "Armar lista de equipaje ligero (maletas Volaris con Invex)",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-17",
+        "texto": "Dejar cubiertos los pagos fijos durante el viaje",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      },
+      {
+        "id": "viaje-18",
+        "texto": "Guardar $8,500 de colchón por vacaciones sin goce de ella",
+        "hecho": false,
+        "creadoEn": "2026-12-28T18:00:00.000Z",
+        "actualizadoEn": "2026-12-28T18:00:00.000Z"
+      }
+    ],
+    "eliminados": [],
+    "presupuestosActualizadoEn": "",
+    "reemplazadoEn": ""
   }
 }
