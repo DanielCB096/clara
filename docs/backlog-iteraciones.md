@@ -43,7 +43,7 @@ categoría vinculada**.
 - **− Retirar** crea el movimiento **y un ingreso vinculado** en la categoría «Retiro de fondos» (se crea sola si falta): aparece en Ingresos, Balance y «Tu semana».
 - El fondo y el Plan 2027 excluyen el egreso vinculado de sus sumas (cuentan el abono una sola vez). El presupuesto de «Ahorro Japón» sí consume el abono.
 - Al eliminar un movimiento desde el Historial (o eliminar el fondo) se eliminan también su egreso/ingreso vinculado con tombstones. Los egresos/ingresos vinculados no se editan ni borran desde sus listas; muestran el aviso de administrarlos en Fondos → Historial.
-- Los movimientos creados antes de la 2.3.0 (sin `egresoId`/`ingresoId`) siguen como internos y el Historial los marca como «Movimiento interno»; se pueden convertir si se pide.
+- Los movimientos creados antes de la 2.3.0 (sin `egresoId`/`ingresoId`) siguen como internos y el Historial los marca como «Movimiento interno»; se pueden convertir si se pide. **Hecho (2026-12-28):** en la nube se convirtieron los 4 movimientos existentes (3 abonos → egresos vinculados en «Ahorro Japón» y 1 retiro → ingreso vinculado en «Retiro de fondos»; documento en versión 46), sin cambiar el saldo del fondo ni el ahorro del mes.
 
 **Sigue como opcional para después:**
 - Botón "Repetir aporte del mes pasado" dentro del modal de abono.
